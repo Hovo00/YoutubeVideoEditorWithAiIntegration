@@ -1,0 +1,25 @@
+# Knowledge base: what we learned making videos
+
+Lessons from real projects, grouped by topic and language. Read the matching
+files **before** writing a script or voicing it.
+
+```
+knowledge/
+├── generic/            rules for every video, whatever the topic or language
+│   └── rules.md
+├── mma/
+│   ├── russian/        Russian MMA channel (Azure Dmitry / Remy)
+│   │   └── tts_rules.md
+│   └── english/        (nothing yet)
+└── football/
+    ├── english/        English football channel (Azure Andrew)
+    │   └── tts_rules.md
+    └── russian/        (nothing yet)
+```
+
+How to add to it:
+- Each time the user corrects a pronunciation, a word, a name or a working
+  habit, add it to the right file the same day, with a one-line reason.
+- Rules that apply to everything go in `generic/`. Rules for one topic or one
+  language go in its own folder.
+- A new topic (boxing, tennis…) gets its own folder with `russian/` and `english/`.

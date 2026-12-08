@@ -330,7 +330,7 @@ function preferVoiceForLanguage() {
   const select = document.getElementById("autoTtsVoiceSelect");
   const code = VOICE_LANGUAGE_CODES[outputLanguage()];
   if (!code || select.options.length === 0) return;
-  const speaks = (option) => option.value.toLowerCase().startsWith(code);
+  const speaks = (option) => (option.dataset.language || option.value.toLowerCase()).startsWith(code);
   if (select.selectedOptions[0] && speaks(select.selectedOptions[0])) return;
   const options = Array.from(select.options).filter(speaks);
   const best = options.find((o) => o.dataset.provider === "azure") || options[0];
@@ -1018,6 +1018,7 @@ function populateAutoTtsVoiceSelect() {
       option.value = voice.name;
       option.textContent = voice.label;
       option.dataset.provider = voice.provider;
+      if (voice.language) option.dataset.language = voice.language;
       select.appendChild(option);
     }
     preferVoiceForLanguage();

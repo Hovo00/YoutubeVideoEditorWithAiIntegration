@@ -21,12 +21,27 @@ from xml.sax.saxutils import escape
 from .pauses import strip_markers
 from .yo import add_yo
 
-# Russian voices currently offered by Azure AI Speech.
+# Voices offered from Azure AI Speech -> human label.
 KNOWN_VOICES = {
     "ru-RU-DmitryNeural": "Russian (Azure) — Dmitry (male)",
     "ru-RU-SvetlanaNeural": "Russian (Azure) — Svetlana (female)",
     "ru-RU-DariyaNeural": "Russian (Azure) — Dariya (female)",
+    # Temporary: a multilingual French voice made to speak Russian — the
+    # most natural Russian male voice available in the norwayeast region.
+    "fr-FR-RemyMultilingualNeural": "Russian (Azure) — Remy multilingual (male)",
+    "en-US-AndrewNeural": "English (Azure) — Andrew (male)",
 }
+
+# The language each voice speaks, when it isn't the voice's own locale
+# (multilingual voices). Everything else speaks its name's locale prefix.
+_SPOKEN_LOCALE = {
+    "fr-FR-RemyMultilingualNeural": "ru-RU",
+}
+
+
+def spoken_locale(voice_name: str) -> str:
+    """The locale a voice reads text in, e.g. "ru-RU" or "en-US"."""
+    return _SPOKEN_LOCALE.get(voice_name) or "-".join(voice_name.split("-")[:2])
 
 _OUTPUT_FORMAT = "audio-24khz-96kbitrate-mono-mp3"
 
@@ -78,7 +93,10 @@ def is_configured() -> bool:
 def list_available_voices() -> list[dict]:
     if not is_configured():
         return []
-    return [{"name": name, "label": label} for name, label in KNOWN_VOICES.items()]
+    return [
+        {"name": name, "label": label, "language": spoken_locale(name)[:2]}
+        for name, label in KNOWN_VOICES.items()
+    ]
 
 
 def synthesize_to_file(text: str, voice_name: str, output_path: str, rate: float = 1.0) -> None:
@@ -96,12 +114,18 @@ def synthesize_to_file(text: str, voice_name: str, output_path: str, rate: float
             "resource in the Azure Portal) and restart the app."
         )
 
-    text = add_yo(strip_markers(text))
+    locale = spoken_locale(voice_name)
+    text = strip_markers(text)
+    if locale == "ru-RU":
+        text = add_yo(text)
+    body = f'<prosody rate="{rate}">{escape(text)}</prosody>'
+    if voice_name in _SPOKEN_LOCALE:
+        # A multilingual voice speaking another language than its own.
+        body = f'<lang xml:lang="{locale}">{body}</lang>'
     ssml = (
-        '<speak version="1.0" xml:lang="ru-RU">'
-        f'<voice name="{voice_name}">'
-        f'<prosody rate="{rate}">{escape(text)}</prosody>'
-        "</voice>"
+        f'<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" '
+        f'xmlns:mstts="https://www.w3.org/2001/mstts" xml:lang="{locale}">'
+        f'<voice name="{voice_name}">{body}</voice>'
         "</speak>"
     )
 

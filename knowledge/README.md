@@ -8,6 +8,7 @@ knowledge/
 ├── generic/            rules for every video, whatever the topic or language
 │   └── rules.md
 ├── mma/
+│   ├── breakdown_shorts.md   technique-breakdown Shorts: rules, workflow, engine
 │   ├── russian/        Russian MMA channel (Azure Dmitry / Remy)
 │   │   └── tts_rules.md
 │   └── english/        (nothing yet)

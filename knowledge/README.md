@@ -1,7 +1,8 @@
 # Knowledge base: what we learned making videos
 
 Lessons from real projects, grouped by topic and language. Read the matching
-files **before** writing a script or voicing it.
+files **before** writing a script or voicing it. Start at `generic/rules.md`: it also holds
+the rules for working with the user (answer questions, voice choice, one-off vs standing rules).
 
 ```
 knowledge/
@@ -19,6 +20,8 @@ knowledge/
 │   └── russian/        (nothing yet)
 └── superhero/          English superhero channel (Invincible Shorts first)
     ├── README.md
+    ├── brand.md        Comic Capes brand
+    ├── shorts_formats.md   Shorts formats, captions (always "panel" style)
     ├── invincible_shorts_research.md   channels, formats that get views, ideas
     ├── data/           raw CSVs (channels, top Shorts, long videos)
     └── english/        (nothing yet)

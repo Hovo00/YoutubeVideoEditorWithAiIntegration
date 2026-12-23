@@ -9,6 +9,22 @@
 - When the user **asks a question**, answer it. Don't start fixes or renders unless asked.
 - Don't commit to git unless asked.
 - Percent targets are approximate: 21.3% footage instead of 20% was fine. Don't re-render for that.
+- **A one-off request is not a rule.** Apply it to that video only. Add something to `knowledge/` only when
+  the user states it as general (pronunciation fixes, banned words, standing preferences) or confirms it;
+  if unsure, ask in one line. (2026-12-04: "don't open with event data" was added after a one-off request
+  and the user said "that's not a rule".)
+- **Answer, then stop.** For a question, explain the cause and offer the fix as an option; act only on an
+  explicit instruction. (2026-11-27: a question about a black-screen video was answered with a re-encode
+  the user hadn't asked for.)
+
+## Narrator voice (the user's choice)
+- **Never pick or switch the narrator voice yourself.** Use the voice the user last named for that kind
+  of video, or ask before voicing. (Dec 2026: carrying Macerio over from another project was wrong; the
+  Tsarukyan/Nina video uses fr-FR-RemyMultilingualNeural, with Dmitry for Arman and Svetlana for Nina in
+  dubbed clips.) Current defaults per channel are in `knowledge/README.md`.
+- **"Dmitri / Dmitriy voice" means Azure `ru-RU-DmitryNeural`** (backend/azure_tts.py), not the local Piper
+  `ru_RU-dmitri-medium` model. For Russian narration default to Azure Dmitry. If Azure fails (e.g. the key
+  is rejected), ask the user; don't fall back to Piper on your own.
 
 ## Media
 - **Only real photos and real footage.** No AI-generated images or video. Drawn cards

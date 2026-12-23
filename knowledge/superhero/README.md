@@ -10,7 +10,7 @@ Set by the user:
 
 Files:
 - `invincible_shorts_research.md`: channels, what gets views, long videos to mine, proposed formats
-- `shorts_formats.md`: our three Short formats, the engine and the workflow
+- `shorts_formats.md`: our Short formats, length/hook/question rules, publishing text, the engine and the workflow
 - `brand.md`: name, colours, fonts, logo/banner generator
 - `data/`: raw CSVs behind the research
 - `english/`: TTS and language rules for this channel (empty until we voice the first Short)

@@ -1,0 +1,259 @@
+{
+ "name": "C_january_sagas",
+ "out_dir": "/home/hovo/Downloads/Football_shorts",
+ "kicker": "TRANSFER WINDOW · JANUARY 2027",
+ "count": 5,
+ "music": {
+  "bpm": 120,
+  "seed": 31,
+  "hits": [
+   5.9,
+   10.5,
+   15.1,
+   19.7,
+   24.3
+  ]
+ },
+ "scenes": [
+  {
+   "type": "intro",
+   "dur": 3.2,
+   "small": "WINDOW OPENS · 1 JANUARY",
+   "title": "5 TRANSFER",
+   "title2": "SAGAS",
+   "sub": "to watch this window"
+  },
+  {
+   "type": "player",
+   "dur": 4.6,
+   "rank": 5,
+   "name": "Balogun",
+   "sub": "STRIKER · 25",
+   "photo": "/home/hovo/Downloads/Football_shorts/work/photos/balogun.jpg",
+   "focus": [
+    0.55,
+    0.22,
+    1.05
+   ],
+   "club_col": [
+    226,
+    30,
+    38
+   ],
+   "from": "MONACO",
+   "to": [
+    [
+     "PREMIER LEAGUE?",
+     [
+      120,
+      70,
+      200
+     ]
+    ]
+   ],
+   "stat": {
+    "text": "FAILED",
+    "label": "EVERTON MEDICAL · SUMMER"
+   },
+   "stamp": "UNSETTLED"
+  },
+  {
+   "type": "player",
+   "dur": 4.6,
+   "rank": 4,
+   "name": "Endrick",
+   "sub": "FORWARD · 20",
+   "photo": "/home/hovo/Downloads/Football_shorts/work/photos/endrick.jpg",
+   "focus": [
+    0.53,
+    0.16,
+    1.5
+   ],
+   "club_col": [
+    235,
+    235,
+    240
+   ],
+   "glow2": [
+    200,
+    160,
+    60
+   ],
+   "from": "REAL MADRID",
+   "to": [
+    [
+     "LYON",
+     [
+      30,
+      70,
+      170
+     ]
+    ],
+    [
+     "LIVERPOOL",
+     [
+      200,
+      16,
+      46
+     ]
+    ]
+   ],
+   "stat": {
+    "text": "LOAN?",
+    "label": "2ND JANUARY EXIT IN A ROW"
+   },
+   "stamp": "LEAVING?",
+   "glow1": [
+    200,
+    160,
+    60
+   ]
+  },
+  {
+   "type": "player",
+   "dur": 4.6,
+   "rank": 3,
+   "name": "Lamine Camara",
+   "sub": "MIDFIELDER · 22",
+   "photo": "/home/hovo/Downloads/Football_shorts/work/photos/camara.jpg",
+   "focus": [
+    0.56,
+    0.17,
+    1.7
+   ],
+   "club_col": [
+    226,
+    30,
+    38
+   ],
+   "from": "MONACO",
+   "to": [
+    [
+     "CHELSEA",
+     [
+      3,
+      70,
+      148
+     ]
+    ],
+    [
+     "LIVERPOOL",
+     [
+      200,
+      16,
+      46
+     ]
+    ]
+   ],
+   "stat": {
+    "text": "DEADLINE DAY",
+    "label": "MONACO RIPPED UP THE CHELSEA DEAL"
+   },
+   "stamp": "COLLAPSED"
+  },
+  {
+   "type": "player",
+   "dur": 4.6,
+   "rank": 2,
+   "name": "Gakpo",
+   "sub": "FORWARD · 27",
+   "photo": "/home/hovo/Downloads/Football_shorts/work/photos/gakpo.jpg",
+   "focus": [
+    0.6,
+    0.22,
+    1.05
+   ],
+   "club_col": [
+    200,
+    16,
+    46
+   ],
+   "from": "LIVERPOOL",
+   "to": [
+    [
+     "MAN CITY",
+     [
+      108,
+      171,
+      221
+     ]
+    ]
+   ],
+   "stat": {
+    "count": 80,
+    "pre": "£",
+    "suf": "M",
+    "label": "MAN CITY BID · TURNED DOWN"
+   },
+   "stamp": "REJECTED"
+  },
+  {
+   "type": "player",
+   "dur": 4.6,
+   "rank": 1,
+   "name": "Julián Álvarez",
+   "sub": "STRIKER · 26",
+   "photo": "/home/hovo/Downloads/Football_shorts/work/photos/alvarez.jpg",
+   "focus": [
+    0.5,
+    0.33,
+    1.0
+   ],
+   "club_col": [
+    203,
+    53,
+    36
+   ],
+   "glow2": [
+    165,
+    0,
+    68
+   ],
+   "from": "ATLÉTICO",
+   "to": [
+    [
+     "BARCELONA",
+     [
+      165,
+      0,
+      68
+     ]
+    ],
+    [
+     "ARSENAL",
+     [
+      239,
+      1,
+      7
+     ]
+    ]
+   ],
+   "stat": {
+    "count": 500,
+    "pre": "€",
+    "suf": "M",
+    "label": "RELEASE CLAUSE"
+   },
+   "stamp": "BLOCKED"
+  },
+  {
+   "type": "outro",
+   "dur": 3.0,
+   "title": "WHO MOVES?",
+   "sub": "first, and where?",
+   "cta": "COMMENT YOUR PICK",
+   "glow": [
+    [
+     200,
+     150,
+     60
+    ],
+    [
+     120,
+     20,
+     40
+    ]
+   ]
+  }
+ ]
+}

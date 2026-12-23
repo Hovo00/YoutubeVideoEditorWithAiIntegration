@@ -12,7 +12,16 @@ Format we make often: a 45–60 s vertical Short that explains ONE moment or pat
   source: some YouTube "full fight" uploads are AI simulations (end card "AI-BASED FIGHT SIMULATION")
   or cartoons. Check the shorts/trunks/arena against real photos of the event.
 - **No single-word robotic lines** like «Нокаут.» on its own. Remy reads them flat. Write a
-  flowing sentence instead («И Павлович падает без сознания.»). The board can still show «НОКАУТ».
+  flowing sentence instead («И Павлович падает без сознания.»).
+- **Show the pattern, not just tell it.** If the breakdown rests on a pattern (a weakness the
+  fighter has shown before, like Oliveira getting dropped by hooks; a setup repeated in earlier
+  rounds; a trap the fighter always uses), find **2–3 real earlier episodes**, put them in the
+  script and show them on screen, so the viewer sees the pattern with their own eyes. Verify each
+  one on the footage (opponent, year, which hand) before naming it.
+- **On screen: subtitles only.** During the breakdown the only text is the captions. No titles,
+  no lists, no labels, no speed chips, no header. Drawings (arcs, boxes, spot) are fine because
+  they aren't text. Footage fills the whole 9:16 frame. Only the very end may carry a short
+  branded element (an outro card).
 - The general MMA TTS rules apply (`knowledge/mma/russian/tts_rules.md`), and the narrator voice
   is the user's choice (so far Remy, rate 1.08).
 
@@ -40,16 +49,19 @@ Format we make often: a 45–60 s vertical Short that explains ONE moment or pat
    «Кажется, что … , но на самом деле …».
 2. **Mechanics:** what each fighter wanted and what it opened.
 3. **Options or twist:** «у бойца есть три варианта …», «но есть проблема …».
-4. **Back to the setup:** the earlier moment where the pattern started.
+4. **The pattern, shown:** 2–3 earlier episodes (earlier rounds or earlier fights) cut fast,
+   one phrase each («Чендлер — левый хук. Порье — снова хук.» style, but as flowing speech).
 5. **Payoff:** the KO or the key shot, slow motion, drawings.
 6. **Closing line:** the lesson in one phrase (no source credit).
 
 ## Visual grammar (engine features)
-- Top 560 px board: «РАЗБОР» chip + fighters/event, step title (`title`/`sub`) or the options
-  list (`options`, `hi` = the chosen one lights up red), captions.
-- Footage 1080x1360: `speed` 0.33–0.85 for slow motion (the chip shows x0,5), `arc` = path of a
-  strike (draws on, arrowhead), `box` = target/opening, `label` = short caps text, `spot` = darken
-  everything except the key point. Real speed first, then the same moment slowed down with drawings.
+- Default `"layout": "full"`: footage fills 1080x1920, captions in the lower third. The old split
+  layout with a text board (`"layout": "split"`) is no longer used for new shorts.
+- `speed` 0.33–0.85 for slow motion, `arc` = path of a strike (draws on, arrowhead), `box` =
+  target/opening, `spot` = darken everything except the key point. `label` exists in the engine
+  but is not allowed during the breakdown (text rule). Real speed first, then the same moment
+  slowed down with drawings.
+- `outro`: optional branded card over the last line (the only non-caption text).
 - Freeze frames: a paused source frame works, but don't hold one static frame longer than ~5 s.
 - Key words in captions: yellow = technique, red = mistake/result.
 

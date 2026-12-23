@@ -1,7 +1,10 @@
 """Breakdown-shorts engine: technique-breakdown Shorts (1080x1920) from a JSON spec.
 
-Layout: top 560 px analyst board (header chip, step title / options list, captions),
-bottom 1360 px fight footage with slow motion and animated drawings (arc, box, label, spot).
+Default layout "full": footage fills 1080x1920, the ONLY text is the captions (rule), plus an optional
+branded "outro" card over the last line. Legacy layout "split": top 560 px text board + 1080x1360 footage.
+Drawings: arc, box, spot, glow (body-part outline), ring, trail (strike light trail), flash (impact burst), steps (footprints),
+fat (tapered arrow), dim (darken frame); label is skipped in subtitles-only mode.
+Shots: speed 0 = freeze frame; "stack": [sub-shots] = 2-3 strips on one screen (pattern episodes).
 Rules for content and workflow: knowledge/mma/breakdown_shorts.md
 
 Commands (run with system python3; TTS and Whisper are called in the project venv):
@@ -19,8 +22,13 @@ PROJ = Path(__file__).resolve().parents[2]
 VPY = str(PROJ / ".venv/bin/python")
 LIB = PROJ / "media/library"
 KEYS = Path("/home/hovo/Downloads/keys.txt")
-W, H, FPS, TOP = 1080, 1920, 30, 560
-FH = H - TOP
+W, H, FPS = 1080, 1920, 30
+TOP, FH = 0, 1920            # set per spec in render(): full = (0, 1920), split = (560, 1360)
+
+
+def set_layout(layout):
+    global TOP, FH
+    TOP, FH = (560, 1360) if layout == "split" else (0, 1920)
 NOTO = "/usr/share/fonts/truetype/noto/"
 CAP, MONO = NOTO + "NotoSansDisplay-ExtraCondensedBlack.ttf", NOTO + "NotoSansMono-CondensedExtraBold.ttf"
 COL = {"white": (255, 255, 255), "yellow": (255, 214, 0), "red": (226, 34, 40), "cyan": (80, 220, 255), "green": (60, 220, 120)}
@@ -49,6 +57,8 @@ class Spec:
         self.s = s; self.dir = self.path.parent
         self.work = self.dir / "work"; self.work.mkdir(exist_ok=True)
         self.name = s["name"]
+        self.layout = s.get("layout", "full")
+        self.subs_only = s.get("text_mode", "subtitles_only") == "subtitles_only"
         self.voice = s.get("voice", {}).get("name", "fr-FR-RemyMultilingualNeural")
         self.rate = s.get("voice", {}).get("rate", 1.08)
         self.phon = {k: v for k, v in s.get("phonemes", {}).items()}  # "[[KEY]]": ["word", "ipa"]
@@ -119,13 +129,46 @@ def chunks(words_t, maxc=16):
     return [(c[0][1], c) for c in out]
 
 
-def cap_img(spec, chunk, age):
-    f = F(CAP, 88); s = " ".join(w for w, _ in chunk).upper()
-    tmp = Image.new("RGBA", (int(f.getlength(s)) + 60, 150), (0, 0, 0, 0)); d = ImageDraw.Draw(tmp); x = 30
+def cap_style_img(spec, chunk, age, now, st):
+    """Channel caption style (spec["caption"]): italic font, active word in a coloured pill (karaoke),
+    key words in their colour, soft drop shadow + thin outline."""
+    f = F(st.get("font", NOTO + "NotoSansDisplay-CondensedBlackItalic.ttf"), st.get("size", 100))
+    words = [w.upper() for w, _ in chunk]; times = [t for _, t in chunk]
+    act = max([i for i, t in enumerate(times) if t <= now] or [0])
+    pad, gap = 18, f.getlength(" ")
+    widths = [f.getlength(w) for w in words]
+    tw = sum(widths) + gap * (len(words) - 1) + 2 * pad + 40
+    hgt = int(st.get("size", 100) * 1.7)
+    tmp = Image.new("RGBA", (int(tw), hgt), (0, 0, 0, 0)); d = ImageDraw.Draw(tmp)
+    sh = Image.new("RGBA", tmp.size, (0, 0, 0, 0)); ds = ImageDraw.Draw(sh)
+    pill = tuple(st.get("pill", (255, 92, 31))); ink = tuple(st.get("ink", (255, 255, 255)))
+    x, cy = 20 + pad, hgt // 2
+    for i, w in enumerate(words):
+        col = spec.key.get(w.lower().strip(".,?!—:«»"), ink)
+        if i == act:
+            k = min(1, (now - times[i]) / 0.08) if now >= times[i] else 1
+            d.rounded_rectangle([x - pad, cy - hgt * 0.36, x + widths[i] + pad, cy + hgt * 0.34], 18, fill=pill + (int(255 * k),))
+            col = ink
+        ds.text((x + 6, cy + 8), w, font=f, fill=(0, 0, 0, 200), anchor="lm")
+        d.text((x, cy), w, font=f, fill=col, anchor="lm", stroke_width=st.get("stroke", 3), stroke_fill=(10, 10, 14))
+        x += widths[i] + gap
+    out = sh.filter(ImageFilter.GaussianBlur(8)); out.alpha_composite(tmp)
+    if out.width > W - 60: out = out.resize((W - 60, int(out.height * (W - 60) / out.width)), Image.LANCZOS)
+    sc = 1.0 + max(0.0, 0.10 * (1 - age / 0.12))
+    if sc != 1: out = out.resize((int(out.width * sc), int(out.height * sc)), Image.LANCZOS)
+    return out
+
+
+def cap_img(spec, chunk, age, now=None):
+    st = spec.s.get("caption")
+    if st and now is not None: return cap_style_img(spec, chunk, age, now, st)
+    size = 88 if spec.layout == "split" else 112
+    f = F(CAP, size); s = " ".join(w for w, _ in chunk).upper()
+    tmp = Image.new("RGBA", (int(f.getlength(s)) + 60, 150 + (size - 88)), (0, 0, 0, 0)); d = ImageDraw.Draw(tmp); x = 30
     for w in s.split():
         col = spec.key.get(w.lower().strip(".,?!—:«»"), INK)
-        d.text((x, 75), w, font=f, fill=col, anchor="lm", stroke_width=7, stroke_fill=(8, 8, 10)); x += f.getlength(w + " ")
-    if tmp.width > W - 80: tmp = tmp.resize((W - 80, int(150 * (W - 80) / tmp.width)), Image.LANCZOS)
+        d.text((x, tmp.height // 2), w, font=f, fill=col, anchor="lm", stroke_width=8, stroke_fill=(8, 8, 10)); x += f.getlength(w + " ")
+    if tmp.width > W - 80: tmp = tmp.resize((W - 80, int(tmp.height * (W - 80) / tmp.width)), Image.LANCZOS)
     sc = 1.0 + max(0.0, 0.14 * (1 - age / 0.12))
     if sc != 1: tmp = tmp.resize((int(tmp.width * sc), int(tmp.height * sc)), Image.LANCZOS)
     return tmp
@@ -142,20 +185,45 @@ def grain(i):
 
 # ---------------- footage + drawings ----------------
 class View:
-    """Maps source(cropped) coordinates to the 1080x1360 footage area for one shot."""
-    def __init__(self, crop, cx):
+    """Maps source(cropped) coordinates to the footage area for one shot.
+    fit=None: crop the full source height and fill the footage area (strong zoom).
+    fit=N:    show N source px of width at full output width (sharper), blurred fill above/below."""
+    def __init__(self, crop, cx, fit=None):
         self.cx0, self.cy0, self.cw, self.ch = crop
-        self.w = self.ch * W / FH                       # crop width that fills 1080x1360 at full height
+        self.fit = fit
+        self.w = fit if fit else self.ch * W / FH
+        self.w = min(self.w, self.cw)
         self.x0 = max(0, min(self.cw - self.w, cx - self.w / 2))
-        self.s = FH / self.ch
+        self.s = W / self.w if fit else FH / self.ch
+        self.oy = (FH - self.ch * self.s) / 2 if fit else 0
 
-    def pt(self, p): return ((p[0] - self.x0) * self.s, p[1] * self.s)
+    def pt(self, p): return ((p[0] - self.x0) * self.s, p[1] * self.s + self.oy)
 
 
 def shot_frames(path, view, start, speed, n, draft):
-    vf = (f"crop={view.w:.0f}:{view.ch}:{view.cx0 + view.x0:.0f}:{view.cy0},scale={W}:{FH}:flags={'bilinear' if draft else 'lanczos'},"
-          + ("" if draft else "unsharp=5:5:0.8,") + f"eq=contrast=1.08:saturation=1.08,setpts=PTS/{speed},fps={FPS}")
-    p = subprocess.Popen(["ffmpeg", "-v", "error", "-ss", f"{start}", "-i", str(path), "-frames:v", str(n), "-vf", vf,
+    fl = "bilinear" if draft else "lanczos"
+    sharp = "" if draft else "unsharp=5:5:0.6,"
+    tail = f"eq=contrast=1.08:saturation=1.08,setpts=PTS/{speed},fps={FPS}"
+    if view.fit:
+        fh = int(round(view.ch * view.s / 2) * 2)
+        bgw = view.ch * W / FH
+        bgx = view.cx0 + max(0, min(view.cw - bgw, view.x0 + view.w / 2 - bgw / 2))
+        fc = (f"[0:v]split[a][b];[a]crop={bgw:.0f}:{view.ch}:{bgx:.0f}:{view.cy0},scale={W // 4}:{FH // 4},boxblur=12:2,"
+              f"scale={W}:{FH},eq=brightness=-0.22:saturation=0.7[bg];"
+              f"[b]crop={view.w:.0f}:{view.ch}:{view.cx0 + view.x0:.0f}:{view.cy0},scale={W}:{fh}:flags={fl},{sharp}null[fg];"
+              f"[bg][fg]overlay=0:{int(view.oy)},{tail}[v]")
+        args = ["-filter_complex", fc, "-map", "[v]"]
+    else:
+        args = ["-vf", f"crop={view.w:.0f}:{view.ch}:{view.cx0 + view.x0:.0f}:{view.cy0},scale={W}:{FH}:flags={fl},{sharp}{tail}"]
+    if speed == 0:  # freeze frame: one frame held for the whole shot
+        args = [x.replace(f"setpts=PTS/{speed},", "") for x in args]
+        p = subprocess.Popen(["ffmpeg", "-v", "error", "-ss", f"{start}", "-i", str(path), "-frames:v", "1", *args,
+                              "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE)
+        b = p.stdout.read(W * FH * 3); p.stdout.close(); p.wait()
+        im = Image.frombytes("RGB", (W, FH), b) if len(b) == W * FH * 3 else None
+        for _ in range(n): yield im.copy() if im else None  # copy: drawings (dim/spot) paste into the frame
+        return
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-ss", f"{start}", "-i", str(path), "-frames:v", str(n), *args,
                           "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE)
     last = None
     for _ in range(n):
@@ -180,6 +248,9 @@ def draw_anns(im, anns, t, view):
         k = min(1.0, (t - a.get("t0", 0)) / max(.01, a.get("dur", .35)))
         col = COL[a.get("col", "white")]
         kind = a["kind"]
+        if kind == "dim":
+            im.paste(Image.new("RGB", im.size, (0, 0, 0)), (0, 0), Image.new("L", im.size, int(a.get("v", 120) * k)))
+            continue
         if kind == "spot":
             m = Image.new("L", im.size, int(150 * k)); md = ImageDraw.Draw(m)
             (x, y), r = view.pt(a["c"]), a["r"] * view.s
@@ -201,7 +272,57 @@ def draw_anns(im, anns, t, view):
                 if L >= sl: pts.append((bx, by)); L -= sl
                 else: pts.append((ax + (bx - ax) * L / sl, ay + (by - ay) * L / sl)); break
             d.line(pts, fill=col + (255,), width=9)
-        elif kind == "label":
+        elif kind == "glow":   # glowing outline of a body part: ellipse c=[x,y], r=[rx,ry] (or r), optional pulse
+            (x, y) = view.pt(a["c"]); r = a["r"] if isinstance(a["r"], list) else [a["r"], a["r"]]
+            rx, ry = r[0] * view.s, r[1] * view.s
+            pul = 0.75 + 0.25 * math.sin(t * 7) if a.get("pulse", True) else 1
+            g = 1 + 0.08 * (1 - k)
+            box = [x - rx * g, y - ry * g, x + rx * g, y + ry * g]
+            d.ellipse(box, fill=col + (int(60 * k * pul),))
+            d.ellipse(box, outline=col + (int(255 * k * pul),), width=a.get("w", 9))
+        elif kind == "ring":   # thin circle drawn on progressively (e.g. around the clock)
+            (x, y) = view.pt(a["c"]); r = a["r"] * view.s
+            d.arc([x - r, y - r, x + r, y + r], -90, -90 + 360 * k, fill=col + (255,), width=a.get("w", 8))
+        elif kind == "trail":  # light trail of a strike: a moving comet along a bezier, white core
+            pts = [view.pt(p) for p in bez(a["pts"], 60)]; N = len(pts) - 1
+            head = int(N * k); tail = max(0, head - int(N * a.get("len", 0.55)))
+            if a.get("stay") and k >= 1: tail = 0
+            for i in range(tail, head):
+                f = (i - tail + 1) / max(1, head - tail)
+                d.line([pts[i], pts[i + 1]], fill=col + (int(255 * f),), width=int(6 + 22 * f))
+            for i in range(max(tail, head - 12), head):
+                d.line([pts[i], pts[i + 1]], fill=(255, 255, 255, 230), width=7)
+        elif kind == "flash":  # impact burst at c: expanding ring + rays
+            u = min(1.0, (t - a.get("t0", 0)) / a.get("dur", 0.5)); (x, y) = view.pt(a["c"]); R = a.get("r", 90) * view.s / 2
+            al = int(255 * (1 - u))
+            rr = R * (0.4 + 1.4 * u); d.ellipse([x - rr, y - rr, x + rr, y + rr], outline=col + (al,), width=10)
+            for j in range(10):
+                ang = j * math.pi / 5 + 0.3
+                r1, r2 = R * (0.5 + u), R * (1.1 + 1.6 * u)
+                d.line([(x + r1 * math.cos(ang), y + r1 * math.sin(ang)), (x + r2 * math.cos(ang), y + r2 * math.sin(ang))],
+                       fill=(255, 255, 255, al), width=6)
+            if u < 0.35: d.ellipse([x - R * .6, y - R * .6, x + R * .6, y + R * .6], fill=(255, 255, 255, int(200 * (1 - u / .35))))
+        elif kind == "steps":  # footprints appearing one by one: pts=[[x,y,deg],...]
+            gap = a.get("gap", 0.25)
+            for j, (fx, fy, deg) in enumerate(a["pts"]):
+                kk = min(1, max(0, (t - a.get("t0", 0) - j * gap) / 0.2))
+                if kk <= 0: continue
+                (x, y) = view.pt((fx, fy)); L, Wd = a.get("size", 40) * view.s, a.get("size", 40) * 0.45 * view.s
+                c, sn = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+                poly = [(x + L * math.cos(q) * c - Wd * math.sin(q) * sn, y + L * math.cos(q) * sn + Wd * math.sin(q) * c)
+                        for q in (i * math.pi / 10 for i in range(20))]
+                d.polygon(poly, fill=col + (int(220 * kk),), outline=(255, 255, 255, int(255 * kk)))
+        elif kind == "fat":    # thick tapered arrow (weight shift, movement): pts = 2 or 3 points
+            pts = [view.pt(p) for p in bez(a["pts"], 30)]; seg = pts[:max(2, int(len(pts) * k))]
+            for i in range(len(seg) - 1):
+                f = i / max(1, len(pts) - 1)
+                d.line([seg[i], seg[i + 1]], fill=col + (255,), width=int(10 + 18 * f))
+            if k >= 1:
+                (x1, y1), (x2, y2) = pts[-3], pts[-1]; ang = math.atan2(y2 - y1, x2 - x1); L2 = 60
+                tip = (x2 + 20 * math.cos(ang), y2 + 20 * math.sin(ang))
+                d.polygon([tip, (x2 - L2 * math.cos(ang - .55), y2 - L2 * math.sin(ang - .55)),
+                           (x2 - L2 * math.cos(ang + .55), y2 - L2 * math.sin(ang + .55))], fill=col + (255,))
+        elif kind == "label" and not a.get("_hide"):
             x, y = view.pt(a["at"]); f = F(CAP, 64); s = a["text"]; tw = f.getlength(s); al = int(255 * k)
             x = max(tw / 2 + 30, min(W - tw / 2 - 30, x))
             d.rounded_rectangle([x - tw / 2 - 22, y - 46, x + tw / 2 + 22, y + 46], 14, fill=COL[a.get("bg", "red")] + (al,))
@@ -236,8 +357,26 @@ def board(spec, b, t_in):
     return im
 
 
+def outro(spec, t_in):
+    """Branded card over the end (the only non-caption text allowed)."""
+    o = spec.s.get("outro")
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    if not o: return im
+    k = min(1, max(0, t_in / .3)); d = ImageDraw.Draw(im)
+    d.rectangle([0, 0, W, H], fill=(6, 6, 8, int(150 * k)))
+    d.rectangle([W // 2 - 150, 640, W // 2 + 150, 716], fill=COL["red"] + (int(255 * k),))
+    d.text((W // 2, 678), spec.s.get("chip", "РАЗБОР"), font=F(CAP, 64), fill=(255, 255, 255, int(255 * k)), anchor="mm")
+    if o.get("title"):
+        sz = 120
+        while F(CAP, sz).getlength(o["title"]) > W - 90: sz -= 4
+        d.text((W // 2, 830), o["title"], font=F(CAP, sz), fill=COL["yellow"] + (int(255 * k),), anchor="mm", stroke_width=6, stroke_fill=(8, 8, 10))
+    if o.get("sub"): d.text((W // 2, 960), o["sub"], font=F(CAP, 72), fill=INK + (int(255 * k),), anchor="mm", stroke_width=5, stroke_fill=(8, 8, 10))
+    return im
+
+
 # ---------------- render ----------------
 def render(spec, line_range=None, draft=False):
+    set_layout(spec.layout)
     lines = spec.s["lines"]
     idx = list(range(len(lines)))
     if line_range: a, b = line_range; idx = idx[a - 1:b]
@@ -245,10 +384,11 @@ def render(spec, line_range=None, draft=False):
     for i in idx:
         ln = lines[i]; say = ln.get("say", ln["text"])
         wav = voice(spec, say); D = dur(wav) + ln.get("pause", 0.25)
-        for st, c in chunks(word_times(spec, wav, ln["text"])): caps.append((t + st, c))
+        for st, c in chunks(word_times(spec, wav, ln["text"])): caps.append((t + st, c, t))
         audio.append((wav, t)); ws = sum(s.get("w", 1) for s in ln["shots"]); tt = t
         for s in ln["shots"]:
-            L = D * s.get("w", 1) / ws; plan.append(dict(t=tt, L=L, shot=s, board=ln["board"], line_t=t)); tt += L
+            L = D * s.get("w", 1) / ws
+            plan.append(dict(t=tt, L=L, shot=s, board=ln.get("board"), line_t=t, outro=bool(ln.get("outro")))); tt += L
         t += D
     T = t + 0.6; plan[-1]["L"] += 0.6
     caps.sort(key=lambda x: x[0])
@@ -259,20 +399,52 @@ def render(spec, line_range=None, draft=False):
                             "-pix_fmt", "yuv420p", str(vtmp)], stdin=subprocess.PIPE)
     gi, last = 0, None
     for p in plan:
-        s = p["shot"]; path, crop = spec.source(s.get("src", "main")); view = View(crop, s.get("cx", crop[2] / 2))
-        sp = s.get("speed", 1.0); n = int(round(p["L"] * FPS))
+        s = p["shot"]; n = int(round(p["L"] * FPS))
+        if "stack" in s:
+            subs = []
+            for q in s["stack"]:
+                pq, cq = spec.source(q.get("src", "main")); vq = View(cq, q.get("cx", cq[2] / 2), q.get("fit"))
+                subs.append((q, vq, shot_frames(pq, vq, q["t"], q.get("speed", 1.0), n, draft)))
+            sh = FH // len(subs); lastq = [None] * len(subs)
+            for k in range(n):
+                now = gi / FPS; foot = Image.new("RGBA", (W, FH), (0, 0, 0, 255))
+                for j, (q, vq, gen) in enumerate(subs):
+                    fr = next(gen, None) or lastq[j]; lastq[j] = fr
+                    if fr is None: continue
+                    fr = draw_anns(fr, q.get("anns", []), k / FPS, vq)
+                    cy = int(q.get("cy", 0.5) * FH); y0 = max(0, min(FH - sh, cy - sh // 2))
+                    foot.alpha_composite(fr.crop((0, y0, W, y0 + sh)), (0, j * sh))
+                dd = ImageDraw.Draw(foot)
+                for j in range(1, len(subs)):
+                    dd.rectangle([0, j * sh - 5, W, j * sh + 5], fill=COL[s.get("col", "red")] + (255,))
+                im = Image.new("RGBA", (W, H), (0, 0, 0, 255)); im.alpha_composite(foot, (0, TOP))
+                if p["outro"]: im.alpha_composite(outro(spec, now - p["line_t"]))
+                cur = [c for c in caps if c[0] <= now]
+                if cur:
+                    ci = cap_img(spec, cur[-1][1], now - cur[-1][0], now - cur[-1][2])
+                    im.alpha_composite(ci, (int(W / 2 - ci.width / 2), int(s.get("cap_y", 1500) - ci.height / 2)))
+                if not draft: im.alpha_composite(grain(gi))
+                enc.stdin.write(im.convert("RGB").tobytes()); gi += 1
+            continue
+        path, crop = spec.source(s.get("src", "main")); view = View(crop, s.get("cx", crop[2] / 2), s.get("fit"))
+        sp = s.get("speed", 1.0)
         for k, fr in enumerate(shot_frames(path, view, s["t"], sp, n, draft)):
             fr = fr or last; last = fr; now = gi / FPS
-            foot = draw_anns(fr, s.get("anns", []), k / FPS, view)
-            if sp < .9:
+            anns = [dict(a, _hide=True) if (spec.subs_only and a["kind"] == "label") else a for a in s.get("anns", [])]
+            foot = draw_anns(fr, anns, k / FPS, view)
+            if sp < .9 and not spec.subs_only:
                 d = ImageDraw.Draw(foot); d.rounded_rectangle([W - 210, 24, W - 30, 84], 12, fill=(0, 0, 0, 180))
                 d.text((W - 120, 54), f"x{sp:g}".replace(".", ","), font=F(MONO, 36), fill=COL["cyan"], anchor="mm")
             im = Image.new("RGBA", (W, H), (0, 0, 0, 255)); im.alpha_composite(foot, (0, TOP))
-            im.alpha_composite(board(spec, p["board"], now - p["line_t"]), (0, 0))
-            ImageDraw.Draw(im).rectangle([0, TOP - 4, W, TOP + 4], fill=COL["red"])
+            if spec.layout == "split" and p["board"]:
+                im.alpha_composite(board(spec, p["board"], now - p["line_t"]), (0, 0))
+                ImageDraw.Draw(im).rectangle([0, TOP - 4, W, TOP + 4], fill=COL["red"])
+            if p["outro"]: im.alpha_composite(outro(spec, now - p["line_t"]))
             cur = [c for c in caps if c[0] <= now]
             if cur:
-                ci = cap_img(spec, cur[-1][1], now - cur[-1][0]); im.alpha_composite(ci, (int(W / 2 - ci.width / 2), int(492 - ci.height / 2)))
+                ci = cap_img(spec, cur[-1][1], now - cur[-1][0], now - cur[-1][2])
+                cy = 492 if spec.layout == "split" else spec.s.get("caption", {}).get("y", 1500)
+                im.alpha_composite(ci, (int(W / 2 - ci.width / 2), int(cy - ci.height / 2)))
             if not draft: im.alpha_composite(grain(gi))
             enc.stdin.write(im.convert("RGB").tobytes()); gi += 1
     enc.stdin.close(); enc.wait()

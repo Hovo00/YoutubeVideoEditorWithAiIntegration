@@ -1,0 +1,511 @@
+{
+ "name": "B_alysson_header",
+ "out_dir": "/home/hovo/Downloads/Football_shorts",
+ "src": "/home/hovo/Downloads/Football_shorts/work/src/villa_che_off.mp4",
+ "src_w": 1920,
+ "src_h": 1080,
+ "src_fps": 50,
+ "chip": "BREAKDOWN",
+ "header": "CHELSEA 0-2 ASTON VILLA · 9'",
+ "steps": 4,
+ "music": {
+  "bpm": 124,
+  "seed": 47,
+  "hits": [
+   10.75,
+   15.07,
+   17.52
+  ],
+  "slow": [
+   [
+    0,
+    1.18
+   ],
+   [
+    3.18,
+    4.55
+   ],
+   [
+    6.55,
+    7.55
+   ],
+   [
+    9.75,
+    12.95
+   ]
+  ]
+ },
+ "shots": [
+  {
+   "t0": 15.6,
+   "t1": 16.25,
+   "speed": 0.55,
+   "crop": [
+    [
+     0,
+     950,
+     540,
+     1080
+    ]
+   ],
+   "step": 1,
+   "title": "1 · THE RACE",
+   "sub": "Manzambi vs #34"
+  },
+  {
+   "freeze": true,
+   "t0": 16.25,
+   "dur": 2.0,
+   "crop": [
+    [
+     0,
+     950,
+     540,
+     1080
+    ]
+   ],
+   "step": 1,
+   "title": "1 · THE RACE",
+   "sub": "Manzambi gets there first",
+   "anns": [
+    {
+     "kind": "ring",
+     "at": [
+      885,
+      772
+     ],
+     "r": 70,
+     "col": "yellow",
+     "t0": 0.1
+    },
+    {
+     "kind": "tag",
+     "text": "MANZAMBI",
+     "at": [
+      885,
+      305
+     ],
+     "col": "yellow",
+     "t0": 0.2
+    },
+    {
+     "kind": "ring",
+     "at": [
+      530,
+      822
+     ],
+     "r": 70,
+     "col": "red",
+     "t0": 0.6
+    },
+    {
+     "kind": "label",
+     "text": "#34 A STEP BEHIND",
+     "at": [
+      560,
+      935
+     ],
+     "col": "red",
+     "t0": 0.7
+    },
+    {
+     "kind": "arrow",
+     "pts": [
+      [
+       935,
+       772
+      ],
+      [
+       1150,
+       790
+      ],
+      [
+       1360,
+       786
+      ]
+     ],
+     "style": "dash",
+     "col": "yellow",
+     "w": 9,
+     "t0": 1.1,
+     "dur": 0.5
+    }
+   ]
+  },
+  {
+   "t0": 16.25,
+   "t1": 17.0,
+   "speed": 0.55,
+   "crop": [
+    [
+     0,
+     950,
+     540,
+     1080
+    ],
+    [
+     1.36,
+     1060,
+     540,
+     1080
+    ]
+   ],
+   "step": 2,
+   "title": "2 · THE CROSS",
+   "sub": "before #34 can block"
+  },
+  {
+   "freeze": true,
+   "t0": 17.0,
+   "dur": 2.0,
+   "crop": [
+    [
+     0,
+     1060,
+     540,
+     1080
+    ]
+   ],
+   "step": 2,
+   "title": "2 · THE CROSS",
+   "sub": "before #34 can block",
+   "anns": [
+    {
+     "kind": "ring",
+     "at": [
+      1125,
+      800
+     ],
+     "r": 55,
+     "col": "yellow",
+     "t0": 0.1
+    },
+    {
+     "kind": "ring",
+     "at": [
+      705,
+      822
+     ],
+     "r": 65,
+     "col": "red",
+     "t0": 0.6
+    },
+    {
+     "kind": "label",
+     "text": "#34 TOO LATE",
+     "at": [
+      770,
+      935
+     ],
+     "col": "red",
+     "t0": 0.7
+    },
+    {
+     "kind": "ring",
+     "at": [
+      1460,
+      1000
+     ],
+     "r": 70,
+     "col": "orange",
+     "t0": 1.1
+    },
+    {
+     "kind": "label",
+     "text": "#1 AT NEAR POST",
+     "at": [
+      1290,
+      905
+     ],
+     "col": "orange",
+     "t0": 1.2
+    }
+   ]
+  },
+  {
+   "t0": 18.8,
+   "t1": 19.3,
+   "speed": 0.5,
+   "flash_in": true,
+   "crop": [
+    [
+     0,
+     850,
+     540,
+     1080
+    ]
+   ],
+   "step": 3,
+   "title": "3 · THE JUMP",
+   "sub": "Alysson attacks the ball"
+  },
+  {
+   "freeze": true,
+   "t0": 19.3,
+   "dur": 2.2,
+   "crop": [
+    [
+     0,
+     850,
+     540,
+     1080
+    ]
+   ],
+   "step": 3,
+   "title": "3 · THE JUMP",
+   "sub": "#29 beaten in the air",
+   "anns": [
+    {
+     "kind": "spot",
+     "at": [
+      830,
+      450
+     ],
+     "r": 260,
+     "t0": 0
+    },
+    {
+     "kind": "ring",
+     "at": [
+      826,
+      402
+     ],
+     "r": 42,
+     "col": "yellow",
+     "t0": 0.1
+    },
+    {
+     "kind": "tag",
+     "text": "ALYSSON",
+     "at": [
+      880,
+      300
+     ],
+     "col": "yellow",
+     "t0": 0.2
+    },
+    {
+     "kind": "ring",
+     "at": [
+      725,
+      745
+     ],
+     "r": 60,
+     "col": "red",
+     "t0": 0.6
+    },
+    {
+     "kind": "label",
+     "text": "#29 BEATEN IN THE AIR",
+     "at": [
+      700,
+      845
+     ],
+     "col": "red",
+     "t0": 0.7
+    },
+    {
+     "kind": "ring",
+     "at": [
+      1110,
+      790
+     ],
+     "r": 60,
+     "col": "orange",
+     "t0": 1.0
+    },
+    {
+     "kind": "label",
+     "text": "KEEPER STRANDED",
+     "at": [
+      1075,
+      885
+     ],
+     "col": "orange",
+     "t0": 1.1
+    },
+    {
+     "kind": "arrow",
+     "pts": [
+      [
+       826,
+       405
+      ],
+      [
+       990,
+       440
+      ],
+      [
+       1170,
+       505
+      ]
+     ],
+     "col": "yellow",
+     "w": 8,
+     "t0": 1.4,
+     "dur": 0.5
+    }
+   ]
+  },
+  {
+   "t0": 19.3,
+   "t1": 20.4,
+   "speed": 0.5,
+   "crop": [
+    [
+     0,
+     850,
+     540,
+     1080
+    ],
+    [
+     2.2,
+     900,
+     540,
+     1080
+    ]
+   ],
+   "title": "GOAL",
+   "sub": "headed in at the near post",
+   "stamp": {
+    "text": "1-0 · 9'",
+    "t0": 1.0,
+    "col": "yellow"
+   }
+  },
+  {
+   "source": {
+    "src": "/home/hovo/Downloads/Football_shorts/work/src/villa_fan.mp4",
+    "src_w": 1920,
+    "src_h": 1080,
+    "src_fps": 30
+   },
+   "t0": 108.6,
+   "t1": 109.2,
+   "speed": 0.6,
+   "flash_in": true,
+   "crop": [
+    [
+     0,
+     980,
+     840,
+     520
+    ]
+   ],
+   "step": 4,
+   "title": "4 · THE AWAY END",
+   "sub": "the view from the Villa fans"
+  },
+  {
+   "source": {
+    "src": "/home/hovo/Downloads/Football_shorts/work/src/villa_fan.mp4",
+    "src_w": 1920,
+    "src_h": 1080,
+    "src_fps": 30
+   },
+   "freeze": true,
+   "t0": 109.2,
+   "dur": 1.8,
+   "crop": [
+    [
+     0,
+     980,
+     840,
+     520
+    ]
+   ],
+   "step": 4,
+   "title": "4 · THE AWAY END",
+   "sub": "the view from the Villa fans",
+   "anns": [
+    {
+     "kind": "ring",
+     "at": [
+      1058,
+      912
+     ],
+     "r": 34,
+     "col": "orange",
+     "t0": 0.1
+    },
+    {
+     "kind": "label",
+     "text": "KEEPER BEATEN",
+     "at": [
+      960,
+      790
+     ],
+     "col": "orange",
+     "size": 40,
+     "t0": 0.2
+    }
+   ]
+  },
+  {
+   "source": {
+    "src": "/home/hovo/Downloads/Football_shorts/work/src/villa_fan.mp4",
+    "src_w": 1920,
+    "src_h": 1080,
+    "src_fps": 30
+   },
+   "t0": 109.2,
+   "t1": 109.42,
+   "speed": 1.0,
+   "crop": [
+    [
+     0,
+     980,
+     840,
+     520
+    ]
+   ],
+   "step": 4,
+   "title": "4 · THE AWAY END",
+   "sub": "past the diving keeper"
+  },
+  {
+   "source": {
+    "src": "/home/hovo/Downloads/Football_shorts/work/src/villa_fan.mp4",
+    "src_w": 1920,
+    "src_h": 1080,
+    "src_fps": 30
+   },
+   "t0": 110.45,
+   "t1": 112.0,
+   "speed": 1.0,
+   "flash_in": true,
+   "crop": [
+    [
+     0,
+     960,
+     540,
+     1080
+    ]
+   ],
+   "step": 4,
+   "title": "4 · THE AWAY END",
+   "sub": "and the Villa end erupts"
+  },
+  {
+   "card": "sign",
+   "freeze": true,
+   "source": {
+    "src": "/home/hovo/Downloads/Football_shorts/work/src/villa_fan.mp4",
+    "src_w": 1920,
+    "src_h": 1080,
+    "src_fps": 30
+   },
+   "t0": 111.9,
+   "dur": 2.6,
+   "crop": [
+    [
+     0,
+     960,
+     540,
+     1080
+    ]
+   ]
+  }
+ ],
+ "style": "v2"
+}

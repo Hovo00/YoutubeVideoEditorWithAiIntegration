@@ -12,10 +12,16 @@ knowledge/
 │   ├── russian/        Russian MMA channel (Azure Dmitry / Remy)
 │   │   └── tts_rules.md
 │   └── english/        (nothing yet)
-└── football/
-    ├── english/        English football channel (Azure Andrew)
-    │   └── tts_rules.md
-    └── russian/        (nothing yet)
+├── football/
+│   ├── breakdown_shorts.md   FORMAT #1: real-footage breakdowns (official + fan footage), rules, workflow, engine
+│   ├── english/        English football channel (Azure Andrew)
+│   │   └── tts_rules.md
+│   └── russian/        (nothing yet)
+└── superhero/          English superhero channel (Invincible Shorts first)
+    ├── README.md
+    ├── invincible_shorts_research.md   channels, formats that get views, ideas
+    ├── data/           raw CSVs (channels, top Shorts, long videos)
+    └── english/        (nothing yet)
 ```
 
 How to add to it:

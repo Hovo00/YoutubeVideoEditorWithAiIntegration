@@ -941,3 +941,42 @@ td.time {
   background: #33280f;
   border-left: 3px solid #f59e0b;
 }
+
+/* Step 8: finishing the exported video. */
+.finish-block {
+  border: 1px solid #333;
+  border-left: 3px solid #22d3ee;
+  border-radius: 8px;
+  padding: 4px 14px 10px;
+  margin: 14px 0;
+}
+
+.finish-block h3 {
+  margin: 10px 0 4px;
+  font-size: 1em;
+}
+
+.finish-block audio {
+  height: 32px;
+  max-width: 100%;
+}
+
+.finish-part {
+  border-left-color: #22d3ee;
+}
+
+.time-input {
+  width: 6.5em;
+}
+
+.logo-thumb {
+  height: 32px;
+  max-width: 96px;
+  object-fit: contain;
+  background: repeating-conic-gradient(#444 0% 25%, #2a2a2a 0% 50%) 50% / 12px 12px;
+  border-radius: 4px;
+}
+
+.logo-thumb:not([src]) {
+  display: none;
+}

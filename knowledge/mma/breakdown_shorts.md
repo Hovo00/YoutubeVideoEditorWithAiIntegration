@@ -65,6 +65,24 @@ Format we make often: a 45–60 s vertical Short that explains ONE moment or pat
 - Freeze frames: a paused source frame works, but don't hold one static frame longer than ~5 s.
 - Key words in captions: yellow = technique, red = mistake/result.
 
+## High-level breakdown kit (25 Dec 2026, Umar vs Song Yadong; user asked for "more high-level breakdowns")
+Example spec: `/home/hovo/Downloads/Umar_Song/spec.json` (33.7 s). What makes it look high-level:
+- **`iso` = fighter isolation** (the main tool): the fighter keeps full colour with a glowing outline, the rest of the
+  frame turns dark grey. Masks come from `scripts/breakdown_shorts/segment.py` (torchvision Mask R-CNN on the GPU, in
+  `~/mma-imagegen/venv`), tracked frame to frame, cached in `work/iso_*`. Works on moving footage, not only freezes.
+  `pt` = a source-pixel point on the fighter's torso at the shot start. Two isos in one shot = both fighters in colour
+  (convention: attacker/winner **red**, the fighter whose mistake we show **yellow**). Not available inside `stack`.
+- **`zoom`** (shot-level): slow camera punch-in on the key point; drawings zoom with the footage.
+- Per line, one idea: real-speed moment → the same moment in slow motion with iso + trail/fat arrow → freeze with a
+  glow on the body part (head, hand) → payoff with `flash` at the impact and a zoom.
+- Pattern episodes: `stack` of 2 strips, slow (0.5), `flash` at each impact. Static `glow` circles drift on moving
+  footage; use them only where the body part stays put, otherwise only `flash`.
+- Footage: replays are the best source (slow motion, no scorebug). For live shots with a scorebug, add a source with
+  `crop` that cuts the bottom bar. Wide shots in 9:16: `fit` 900–1150 so both fighters stay in frame.
+- Captions: `"style": "brutal"` (red slash on the active word, yellow = technique, red = mistake/result).
+- Music: original synth per Short (`/home/hovo/Downloads/Umar_Song/music_synth.py`, tension bed) at −18 dB.
+- Engine voice step: `azure_tts` handles `<phoneme>` tags itself now (fixed 24 Dec 2026).
+
 ## Titles
 Short, intriguing, names included: «Как лоу-кики Перейры сломали Павловича»,
 «Ловушка Перейры: как лоу-кик привёл к нокауту». Hashtags: #ufc #<fighter> #разбор #mma.

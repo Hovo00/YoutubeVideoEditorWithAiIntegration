@@ -23,6 +23,8 @@ from . import youtube_ingest
 from .render import get_duration
 
 MAIN_SOURCE_ID = "main"
+# The video the app exported last (only offered in the finishing step).
+EXPORT_SOURCE_ID = "export"
 
 # Thumbnails in a source's timeline strip.
 FILMSTRIP_TILES = 60
@@ -78,12 +80,20 @@ def make_filmstrip(video_path: str, duration: float, out_path: Path) -> None:
 
 
 def filmstrip_path(video_path: str) -> Path:
-    # Next to the video, so a video in the library keeps its strip too.
-    return Path(video_path).parent / FILMSTRIP_NAME
+    # Next to the video, so a video in the library keeps its strip too. A
+    # library video is always "video.*"; any other file (an exported video
+    # in the outputs folder) gets a strip named after it.
+    video = Path(video_path)
+    if video.stem == "video":
+        return video.parent / FILMSTRIP_NAME
+    return video.parent / f"{video.stem}.{FILMSTRIP_NAME}"
 
 
 def ensure_filmstrip(video_path: str, duration: float) -> Path | None:
     path = filmstrip_path(video_path)
+    # An exported video can be rendered again under the same name.
+    if path.exists() and path.stat().st_mtime < Path(video_path).stat().st_mtime:
+        path.unlink(missing_ok=True)
     if not path.exists():
         try:
             make_filmstrip(video_path, duration, path)

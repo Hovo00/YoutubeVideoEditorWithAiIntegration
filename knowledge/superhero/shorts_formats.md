@@ -14,7 +14,7 @@ Set by the user:
   shadow, the spoken word on a slanted red block, yellow marker stripe on key names. Show audio =
   yellow box with a red speaker tag (the line's `"who"`). SHOW/COMIC chips = slanted yellow chips.
   First used in `s4_thragg_watch`. Don't go back to the old outlined captions.
-- Length (set 2026-12-22): **38 seconds maximum**. Aim for 30–35 s. Cut whole lines (side facts,
+- Length: **34 seconds maximum** (set 2026-12-26; was 38 s). Aim for 30–34 s. Cut whole lines (side facts,
   extra quotes) rather than speeding up the voice. Keep a longer cut only as a spare file.
 - **The first 2 seconds are the most interesting part of the video** (set 2026-12-22): open on the
   strongest frame (action or a striking face, flash + freeze/shake) with a short, surprising
@@ -52,11 +52,17 @@ to Batman. Facts: marvel.fandom.com issue pages (synopsis + Trivia) and the Invi
 
 ## Examples so far (all in `/home/hovo/Downloads/Invincible_shorts/`)
 `s1_thragg`, `s2_thinkmark`, `s3_conquest` (first demos, old captions), `s4_thragg_watch`
-(panel captions), `s5_spiderman` (33 s, hook + audience question). Each folder has its `spec.json`.
+(panel captions), `s5_spiderman` (33 s, hook + audience question), `s6_battlebeast` (30.6 s, Show vs
+Comic design: show "kitty" vs comic lion, helmet in Invincible #19), `s7_power` (31 s, power inconsistency: survives a subway train in S1,
+dropped by the Maulers' ray gun in S3, Multi-Paul holds him back), `s8_moon` (33.9 s, Power Problem math:
+the S3E1 Moon trip = 17.7 kt at a slow 10 min, ~560 Hiroshimas at the 27.5 s shown on screen; first Short with
+calculation graphics). Each folder has its `spec.json`.
 
 ## Publishing text (give it with every finished Short)
 - Title: 3 options, recommend one. Character names people search for first ("Spider-Man",
   "Invincible", "Thragg"), a curiosity hook, under ~70 characters.
+  **Always end the title with hashtags** (set 2026-12-24): 2–3 tags such as `#Invincible #BattleBeast #Shorts`,
+  keeping the whole title under 100 characters.
 - Description: the question → the facts in short paragraphs or bullets → the audience question →
   "The comics know first. Subscribe to Comic Capes…" → 6–8 hashtags (first 3 show above the title).
 - Also give: a tags list for YouTube Studio, the pinned-comment question, and the best thumbnail frame.
@@ -71,6 +77,10 @@ AI video tools (Kling etc.) were discussed but are **not allowed**: the no-AI-me
 stands unless the user changes it.
 
 ## Workflow notes
+- Calculation graphics in Shorts (Power Problem): a line's `"gfx"` list in the spec draws cards from
+  `scripts/superhero_shorts/gfx_v.py` (Earth–Moon trip, stopwatch, counter, the math card, energy bars, a grid of
+  icons, stamp, assumption chip), timed to spoken words (`"at": "w:word"`), with synthesized sound effects (`sfx.py`).
+  `{"dark": true}` shots give a plain comic background behind full-screen math.
 - Facts: comic events from imagecomics.fandom.com (character pages), show events from
   invincible.fandom.com. Both have APIs (`api.php?action=parse&page=…&prop=wikitext`).
 - Comic images: same wikis, `prop=images` on a page, then `prop=imageinfo&iiprop=url`.

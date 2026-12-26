@@ -161,6 +161,14 @@
       </div>
       <p class="muted" id="outputLanguageDesc"></p>
       <div class="row">
+        <label for="rephraseSelect" data-i18n="rephrase_label">Text</label>
+        <select id="rephraseSelect">
+          <option value="" data-i18n="rephrase_off_option">As spoken — only fix transcription errors</option>
+          <option value="1" data-i18n="rephrase_on_option">Rephrase — Claude rewrites it following our rules</option>
+        </select>
+      </div>
+      <p class="muted" id="rephraseDesc"></p>
+      <div class="row">
         <button id="projectContinueBtn" data-i18n="project_continue_button">Continue</button>
       </div>
       <div id="projectStatus" class="muted"></div>
@@ -298,7 +306,7 @@
       <p class="muted" data-i18n="broll_desc">
         While a new part is spoken, the edited video pauses. Pick what's shown during that pause.
       </p>
-      <div id="brollSourceList" class="source-chips"></div>
+      <div id="brollSourceList" class="source-chips" data-source-chips></div>
       <div class="row">
         <input type="text" id="brollUrlInput" data-i18n-placeholder="broll_url_placeholder" placeholder="Paste another YouTube link…" />
         <button id="brollAddSourceBtn" data-i18n="broll_add_source_button">+ Add video</button>
@@ -417,11 +425,96 @@
       <video id="resultPreview" class="video" controls style="display:none"></video>
     </section>
 
+    <section class="step" id="stepFinish" style="display:none">
+      <h2 data-i18n="finish_heading">8. Finishing: footage, logos, music (optional)</h2>
+      <p class="muted" data-i18n="finish_desc">Change the exported video and render it again. The export itself stays as it is, so you can change these settings and render as many times as you like.</p>
+      <video id="finishPreview" class="video" controls preload="metadata"></video>
+      <div class="row finish-playhead">
+        <span class="muted" data-i18n="finish_player_time">Player position:</span> <b id="finishPlayerTime">00:00:00.0</b>
+      </div>
+
+      <div class="finish-block">
+        <h3 data-i18n="finish_replace_heading">Replace footage (picture only)</h3>
+        <p class="muted" data-i18n="finish_replace_desc">Set the stretch of the exported video to replace (type the times or take them from the player above), add it, then pick clips for it from any video below. Only the picture changes; the sound stays.</p>
+        <div id="finishSourceList" class="source-chips" data-source-chips></div>
+        <div class="row">
+          <input type="text" id="finishUrlInput" data-i18n-placeholder="broll_url_placeholder" placeholder="Paste another YouTube link…" />
+          <button id="finishAddSourceBtn" data-i18n="broll_add_source_button">+ Add video</button>
+        </div>
+        <div class="row">
+          <label><span data-i18n="finish_from_label">From</span> <input type="text" id="finishReplStart" class="time-input" placeholder="0:00" /></label>
+          <button type="button" class="link-btn" data-take-time="finishReplStart" data-i18n="finish_take_time">← player</button>
+          <label><span data-i18n="finish_to_label">to</span> <input type="text" id="finishReplEnd" class="time-input" placeholder="0:05" /></label>
+          <button type="button" class="link-btn" data-take-time="finishReplEnd" data-i18n="finish_take_time">← player</button>
+          <button id="finishAddReplBtn" data-i18n="finish_add_replacement_button">+ Add stretch to replace</button>
+        </div>
+        <div id="finishReplacements"></div>
+      </div>
+
+      <div class="finish-block">
+        <h3 data-i18n="finish_logos_heading">Logos</h3>
+        <p class="muted" data-i18n="finish_logos_desc">One logo for the whole video, or different logos (and corners) for different parts. A PNG with a transparent background looks best. Saved logos stay for your next projects.</p>
+        <div class="row">
+          <label for="finishLogoSelect" data-i18n="finish_logo_label">Logo</label>
+          <select id="finishLogoSelect"></select>
+          <img id="finishLogoThumb" class="logo-thumb" alt="" />
+          <button type="button" id="finishLogoAddBtn" class="link-btn" data-i18n="finish_logo_upload_button">Upload a logo…</button>
+          <button type="button" id="finishLogoDeleteBtn" class="link-btn" data-i18n="finish_logo_delete_button">Delete this logo</button>
+          <input type="file" id="finishLogoFileInput" accept=".png,.jpg,.jpeg,.webp,image/*" style="display:none" />
+        </div>
+        <div class="row">
+          <label for="finishLogoPosition" data-i18n="finish_logo_position_label">Corner</label>
+          <select id="finishLogoPosition">
+            <option value="top-right" data-i18n="finish_pos_top_right">Top right</option>
+            <option value="top-left" data-i18n="finish_pos_top_left">Top left</option>
+            <option value="bottom-right" data-i18n="finish_pos_bottom_right">Bottom right</option>
+            <option value="bottom-left" data-i18n="finish_pos_bottom_left">Bottom left</option>
+          </select>
+          <label><span data-i18n="finish_logo_size_label">Size</span> <input type="number" id="finishLogoSize" value="12" min="2" max="60" step="1" style="width:4em" /> <span data-i18n="finish_logo_size_unit">% of width</span></label>
+          <label><span data-i18n="finish_logo_opacity_label">Opacity</span> <input type="number" id="finishLogoOpacity" value="100" min="5" max="100" step="5" style="width:4em" /> %</label>
+        </div>
+        <div class="row">
+          <label><input type="checkbox" id="finishLogoWhole" checked /> <span data-i18n="finish_logo_whole_label">Whole video</span></label>
+          <span id="finishLogoTimes" style="display:none">
+            <label><span data-i18n="finish_from_label">From</span> <input type="text" id="finishLogoStart" class="time-input" placeholder="0:00" /></label>
+            <button type="button" class="link-btn" data-take-time="finishLogoStart" data-i18n="finish_take_time">← player</button>
+            <label><span data-i18n="finish_to_label">to</span> <input type="text" id="finishLogoEnd" class="time-input" placeholder="1:00" /></label>
+            <button type="button" class="link-btn" data-take-time="finishLogoEnd" data-i18n="finish_take_time">← player</button>
+          </span>
+          <button id="finishAddLogoBtn" data-i18n="finish_add_logo_button">+ Add logo</button>
+        </div>
+        <ul id="finishLogoList" class="clip-list"></ul>
+      </div>
+
+      <div class="finish-block">
+        <h3 data-i18n="finish_music_heading">Music</h3>
+        <div class="row">
+          <label for="finishMusicSelect" data-i18n="finish_music_label">Music under the whole video</label>
+          <select id="finishMusicSelect"></select>
+          <button type="button" id="finishMusicAddBtn" class="link-btn" data-i18n="host_music_add_button">Add a track…</button>
+          <input type="file" id="finishMusicFileInput" accept=".mp3,.m4a,.aac,.wav,.ogg,.opus,.flac,audio/*" style="display:none" />
+        </div>
+        <div class="row" id="finishMusicVolumeRow">
+          <label><span data-i18n="volume_label">Volume:</span> <input type="number" id="finishMusicDb" value="-20" step="1" style="width:4em" /> <span data-i18n="db_label">dB</span></label>
+          <audio id="finishMusicPreview" controls preload="none"></audio>
+        </div>
+        <p class="muted" data-i18n="finish_music_note">The track loops under the whole video, fading in at the start and out at the end, mixed with the video's own sound. Use music you have the rights to.</p>
+      </div>
+
+      <div class="row">
+        <button id="finishRenderBtn" data-i18n="finish_render_button">Render final video</button>
+      </div>
+      <div id="finishStatus" class="muted"></div>
+      <a id="finishDownloadLink" class="download" style="display:none" target="_blank" data-i18n="finish_download_link">Download final video</a>
+      <video id="finishResult" class="video" controls style="display:none"></video>
+    </section>
+
   </div>
 
   <script src="/i18n.js"></script>
   <script src="/app.js"></script>
   <script src="/broll.js"></script>
+  <script src="/finish.js"></script>
   <script src="/script_video.js"></script>
 </body>
 </html>

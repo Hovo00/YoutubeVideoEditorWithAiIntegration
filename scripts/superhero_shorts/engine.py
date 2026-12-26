@@ -32,13 +32,19 @@ FX (t0/t1 in seconds from the shot start, coordinates in source pixels):
   {"k": "arc", "pts": [[x, y], [x, y], [x, y]], "col": "yellow"}   arrow drawn on
   {"k": "burst", "c": [x, y], "r": 260}           comic speed lines around a point
   {"k": "flash"}  {"k": "shake", "a": 18}
+  {"dark": true}  instead of "v"/"img": navy comic background for full-screen graphics
+LINE GRAPHICS (calculation cards, gfx_v.py): "gfx": [{"k": "counter", "at": "w:twelve", ...}] on a line.
+  "at": seconds from the line start or "w:<word>" (when that word of the line is spoken); "span": n lines to stay
+  on screen (default 1); "lat" (and the 2nd item of "lines"/5th of "items") take the same anchors. Each element
+  also gets a synthesized sound effect (gfx_v.SFX_OF), mixed by sfx.py.
 Commands (system python3; TTS + Whisper run in the project venv):
   python3 engine.py render SPEC [--draft] [--lines A-B]
   python3 engine.py frames SPEC t1 t2 ...         (render single frames of the final timeline for checking)
 """
-import hashlib, json, math, os, random, subprocess, sys
+import hashlib, json, math, os, random, re, subprocess, sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps, ImageEnhance
+import gfx_v
 
 PROJ = Path(__file__).resolve().parents[2]
 VPY = str(PROJ / ".venv/bin/python")
@@ -103,9 +109,13 @@ def voice(spec, text):
                 k, v = line[7:].split("=", 1); env[k.strip()] = v.strip().strip('"').strip("'")
         raw = {k: f'<phoneme alphabet="ipa" ph="{ipa}">{w}</phoneme>' for k, (w, ipa) in spec.phon.items()}
         raw["[[br]]"] = '<break time="250ms"/>'
-        code = ("import sys, json; sys.path.insert(0, sys.argv[1]); import backend.azure_tts as AT; e = AT.escape; raw = json.loads(sys.argv[5])\n"
-                "def p(t):\n    t = e(t)\n    for k, v in raw.items(): t = t.replace(k, v)\n    return t\n"
-                "AT.escape = p; AT.synthesize_to_file(sys.argv[2], sys.argv[3], sys.argv[4], rate=float(sys.argv[6]))")
+        # Inject the raw SSML (phonemes, breaks) after the backend escapes the text. Older backends escape with
+        # AT.escape, newer ones build the SSML with AT.to_ssml(text, transform); patch whichever exists.
+        code = ("import sys, json; sys.path.insert(0, sys.argv[1]); import backend.azure_tts as AT; raw = json.loads(sys.argv[5])\n"
+                "def fix(t):\n    for k, v in raw.items(): t = t.replace(k, v)\n    return t\n"
+                "if hasattr(AT, 'escape'):\n    e = AT.escape; AT.escape = lambda t: fix(e(t))\n"
+                "else:\n    ts = AT.to_ssml; AT.to_ssml = lambda t, f=(lambda s: s): fix(ts(t, f))\n"
+                "AT.synthesize_to_file(sys.argv[2], sys.argv[3], sys.argv[4], rate=float(sys.argv[6]))")
         run([VPY, "-c", code, str(PROJ), text, spec.voice, str(mp3), json.dumps(raw), str(spec.rate)], cwd=str(PROJ), env=env)
     if not wav.exists():
         run(["ffmpeg", "-v", "error", "-y", "-i", str(mp3), "-af",
@@ -370,7 +380,9 @@ class ShotRun:
 
     def frames(self):
         s = self.s
-        if "img" in s:
+        if s.get("dark"):
+            src = dark_v(); gen = (src for _ in range(self.n)); key = "_dark"
+        elif "img" in s:
             src = self.spec.image(s["img"]); gen = (src for _ in range(self.n)); key = s["img"]
         else:
             vr = VideoReader(self.spec.src[s["v"]], s.get("t", 0), s.get("speed", 1.0), self.n, s.get("freeze", False))
@@ -402,6 +414,15 @@ def shot_frames(spec, shot, n):
         yield from ShotRun(spec, shot, n, W, H).frames()
 
 
+_DARK = []
+def dark_v():
+    if not _DARK:
+        bg = gfx_v.G.dark_bg(1.0); sc = H / bg.height
+        bg = bg.resize((int(bg.width * sc), H), Image.LANCZOS); x = (bg.width - W) // 2
+        _DARK.append(bg.crop((x, 0, x + W, H)))
+    return _DARK[0]
+
+
 _VIG = []
 def vignette():
     if not _VIG:
@@ -416,6 +437,7 @@ def vignette():
 # ---------------- timeline ----------------
 def timeline(spec, idx):
     lines = spec.s["lines"]; audio, caps, plan, t = [], [], [], 0.0
+    starts, pend = [], []
     vo = [(i, voice(spec, lines[i].get("say", lines[i]["text"]))) for i in idx if "clip" not in lines[i]]
     whisper_batch(spec, [w for _, w in vo]); vo = dict(vo)
     for i in idx:
@@ -427,19 +449,46 @@ def timeline(spec, idx):
             for w in ws_: wt.append((w, c.get("lead", 0.1) + (c["d"] - 0.3) * acc / tot)); acc += len(w) + 1
             for ch in chunks(wt):
                 caps.append((t + ch[0][1], [(w, t + st) for w, st in ch], True, None, ln.get("who")))
+            lw = wt
         else:
             wav = vo[i]; D = dur(wav) + ln.get("pause", 0.22)
             audio.append(("vo", wav, t))
-            for ch in chunks(word_times(spec, wav, ln["text"])):
+            lw = word_times(spec, wav, ln["text"])
+            for ch in chunks(lw):
                 caps.append((t + ch[0][1], [(w, t + st) for w, st in ch], False, None, None))
         ws = sum(s.get("w", 1) for s in ln["shots"]); tt = t
         for s in ln["shots"]:
             L = D * s.get("w", 1) / ws; plan.append((tt, L, s)); tt += L
+        starts.append(t); pend += [(len(starts) - 1, g, t, lw) for g in ln.get("gfx", [])]
         t += D
+    starts.append(t); spec.gfx = []
+    for li, g0, t0, lw in pend:
+        g = dict(g0); st = t0 + anchor(g.get("at", 0), lw); g["_s"] = st
+        g["_e"] = starts[min(len(starts) - 1, li + g.get("span", 1))] + (0.5 if li + g.get("span", 1) >= len(starts) - 1 else 0)
+        if "until" in g: g["_e"] = t0 + anchor(g["until"], lw)
+        if "lat" in g: g["_lat"] = t0 + anchor(g["lat"], lw) - st
+        for key, pos in (("lines", 1), ("items", 4)):
+            if key in g: g["_at"] = [max(0.0, t0 + anchor(it[pos] if len(it) > pos else 0, lw) - st) for it in g[key]]
+        spec.gfx.append(g)
     return audio, caps, plan, t
 
 
+def norm(w): return re.sub(r"[^a-z0-9]", "", w.lower())
+
+
+def anchor(at, lw):
+    """Seconds from the line start: a number, or "w:<word>" (first matching word of the line, "#2" = second match)."""
+    if not isinstance(at, str): return float(at)
+    word, _, nth = at[2:].partition("#"); nth = int(nth or 1)
+    hits = [st for w, st in lw if norm(w) == norm(word)]
+    if len(hits) < nth: raise SystemExit(f"anchor {at!r} not found in: {' '.join(w for w, _ in lw)}")
+    return hits[nth - 1]
+
+
 def compose(spec, caps, now, im):
+    for g in getattr(spec, "gfx", []):
+        if g["_s"] <= now < g["_e"]:   # own layer, so semi-transparent shapes blend instead of replacing pixels
+            lay = Image.new("RGBA", im.size, (0, 0, 0, 0)); gfx_v.DRAW[g["k"]](lay, g, now - g["_s"]); im.alpha_composite(lay)
     cur = [c for c in caps if c[0] <= now and (c[3] is None or now <= c[3] + 0.15)]
     if cur:
         st, ch, quote, _, who = cur[-1]
@@ -487,12 +536,19 @@ def render(spec, line_range=None, draft=False, only_frames=None):
             fc.append(f"[{i + 1}:a]aresample=48000,afade=in:d=0.05,afade=out:st={a['d'] - 0.12:.2f}:d=0.12,volume={a.get('vol', 1.3)},"
                       f"adelay={int(at * 1000)}:all=1[a{i}]")
         labels.append(f"[a{i}]")
-    n = len(audio); mix = "".join(labels)
+    ev = [(g["_s"], gfx_v.SFX_OF[g["k"]]) for g in getattr(spec, "gfx", []) if g["k"] in gfx_v.SFX_OF]
+    ev += [(st + a.get("t0", 0), "hit") for st, L, s in plan for a in s.get("fx", []) if a["k"] == "shake"]
+    ev += [(st, "whoosh") for st, L, s in plan if s.get("in") == "flash"]
+    if ev:
+        sfx = spec.work / "sfx.wav"; (spec.work / "sfx.json").write_text(json.dumps({"total": T, "events": sorted(ev)}))
+        run([VPY, str(Path(__file__).parent / "sfx.py"), str(spec.work / "sfx.json"), str(sfx)])
+        inputs += ["-i", str(sfx)]; fc.append(f"[{len(audio) + 1}:a]aresample=48000,volume={spec.s.get('sfx_db', -4)}dB[sx]"); labels.append("[sx]")
+    n = len(labels); mix = "".join(labels)
     fc.append(f"{mix}amix=inputs={n}:normalize=0:duration=longest[voice]")
     mu = spec.s.get("music")
     if mu:
-        inputs += ["-i", mu["path"]]
-        fc.append(f"[{n + 1}:a]atrim=0:{T:.3f},asetpts=PTS-STARTPTS,aresample=48000,volume={mu.get('db', -16)}dB,afade=out:st={T - 1.2:.2f}:d=1.2[m]")
+        inputs += ["-ss", str(mu.get("start", 0)), "-i", mu["path"]]
+        fc.append(f"[{len(audio) + (2 if ev else 1)}:a]atrim=0:{T:.3f},asetpts=PTS-STARTPTS,aresample=48000,volume={mu.get('db', -16)}dB,afade=out:st={T - 1.2:.2f}:d=1.2[m]")
         fc.append("[voice]asplit[v1][v2];[m][v2]sidechaincompress=threshold=0.05:ratio=4:attack=20:release=300[md];"
                   f"[v1][md]amix=inputs=2:normalize=0:duration=longest,atrim=0:{T:.3f},loudnorm=I=-14:TP=-1.5[out]")
     else:

@@ -5,6 +5,8 @@ English superhero Shorts) plus a desktop/web app for AI-assisted editing. Everyt
 making videos is written down in `knowledge/`. **Read it before working on any video.**
 
 ## Read first, every time
+0. `knowledge/videos_made.md`: every video and Short already made. **Never suggest a topic that is already
+   there**, and add a line the same day a video is finished.
 1. `knowledge/README.md`: index of all rules by topic and language, plus the voice per channel.
 2. `knowledge/generic/rules.md`: rules for every video (workflow, media, audio, Azure TTS, thumbnails,
    titles, descriptions, rendering, how to work with the user).

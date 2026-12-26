@@ -10,7 +10,9 @@ const state = {
   additions: [], // {title, text, position, section, anchor} — step 5 new parts
   addPartsSkipped: false,
   // Step 2, from /api/project/settings: {work_type, output_language,
-  // video_language, translating}. work_type is null until chosen.
+  // video_language, translating, rephrase, rewriting}. work_type is null
+  // until chosen. rewriting = translating or rephrasing: the spoken text
+  // isn't the transcript's own words.
   settings: null,
 };
 
@@ -213,6 +215,7 @@ async function enterProjectStep() {
   if (settings.work_type) {
     document.getElementById("workTypeSelect").value = settings.work_type;
     document.getElementById("outputLanguageSelect").value = settings.output_language;
+    document.getElementById("rephraseSelect").value = settings.rephrase ? "1" : "";
     applySettings(settings);
     showStep("stepEditMode");
     showEditMode(document.getElementById("editModeSelect").value);
@@ -232,10 +235,14 @@ function updateProjectDescriptions() {
     target && target !== videoLanguage
       ? t("output_language_translate_desc", { lang: target })
       : t("output_language_same_desc", { lang: videoLanguage || "?" });
+
+  const rephrase = document.getElementById("rephraseSelect").value === "1";
+  document.getElementById("rephraseDesc").textContent = t(rephrase ? "rephrase_on_desc" : "rephrase_off_desc");
 }
 
 document.getElementById("workTypeSelect").addEventListener("change", updateProjectDescriptions);
 document.getElementById("outputLanguageSelect").addEventListener("change", updateProjectDescriptions);
+document.getElementById("rephraseSelect").addEventListener("change", updateProjectDescriptions);
 
 document.getElementById("projectContinueBtn").addEventListener("click", async () => {
   const statusEl = document.getElementById("projectStatus");
@@ -243,6 +250,7 @@ document.getElementById("projectContinueBtn").addEventListener("click", async ()
   formData.append("project_id", state.projectId);
   formData.append("work_type", document.getElementById("workTypeSelect").value);
   formData.append("output_language", document.getElementById("outputLanguageSelect").value);
+  formData.append("rephrase", document.getElementById("rephraseSelect").value === "1" ? "true" : "false");
 
   const response = await fetch("/api/project/settings", { method: "POST", body: formData });
   if (!response.ok) {
@@ -278,19 +286,24 @@ function applySettings(settings) {
   state.settings = settings;
   const review = settings.work_type === "review";
   const translating = settings.translating;
+  // Translated or rephrased: the transcript's own words aren't what's spoken.
+  const rewriting = settings.rewriting ?? translating;
   const lang = outputLanguage();
 
-  // Edit mode: the transcript's own words can't be voiced in another language.
+  // Edit mode: rewritten text only exists in an AI outline.
   const editSelect = document.getElementById("editModeSelect");
   setOptionAvailable(
-    editSelect.querySelector('option[value="manual"]'), !translating,
-    "edit_mode_manual_option", "edit_mode_manual_unavailable"
+    editSelect.querySelector('option[value="manual"]'), !rewriting,
+    "edit_mode_manual_option", translating ? "edit_mode_manual_unavailable" : "edit_mode_manual_unavailable_rephrase"
   );
-  if (translating && editSelect.value === "manual") editSelect.value = "outline";
+  if (rewriting && editSelect.value === "manual") editSelect.value = "outline";
 
   const note = document.getElementById("translationNote");
-  note.innerHTML = translating ? t("translation_note_html", { lang }) : "";
-  note.style.display = translating ? "block" : "none";
+  const notes = [];
+  if (translating) notes.push(t("translation_note_html", { lang }));
+  if (settings.rephrase) notes.push(t("rephrase_note_html"));
+  note.innerHTML = notes.join("<br>");
+  note.style.display = rewriting ? "block" : "none";
 
   // Step 5: optional new parts, or the required review.
   document.getElementById("addPartsHeading").dataset.i18n = review ? "step_review_heading" : "step_add_heading";
@@ -305,14 +318,14 @@ function applySettings(settings) {
   // Audio: a plain cut has no voice for the review parts or a translation.
   const audioSelect = document.getElementById("audioModeSelect");
   setOptionAvailable(
-    audioSelect.querySelector('option[value="original"]'), !review && !translating,
+    audioSelect.querySelector('option[value="original"]'), !review && !rewriting,
     "audio_mode_original_option", "audio_mode_original_unavailable"
   );
   if (audioSelect.selectedOptions[0]?.disabled) audioSelect.value = "auto-tts";
 
   const originalSelect = document.getElementById("originalAudioSelect");
-  originalSelect.querySelector('option[value="keep"]').disabled = translating;
-  originalSelect.value = review ? (translating ? "under" : "keep") : "replace";
+  originalSelect.querySelector('option[value="keep"]').disabled = rewriting;
+  originalSelect.value = review ? (rewriting ? "under" : "keep") : "replace";
 
   applyTranslations();
   preferVoiceForLanguage();
@@ -362,7 +375,7 @@ const MODE2_PROMPT =
 
 // Every mode depends on the work type and output language from step 2.
 const SETTINGS_PROMPT_SUFFIX =
-  " Follow workspace/project.md (work type and output language) throughout.";
+  " Follow workspace/project.md (work type, output language and text: as spoken or rephrased) throughout.";
 
 document.getElementById("copyOutlineBtn").addEventListener("click", (e) => {
   copyToClipboard(MODE2_PROMPT + SETTINGS_PROMPT_SUFFIX, e.currentTarget);
@@ -664,6 +677,7 @@ function applyCutsResponse(data) {
 
   // Once skipped, step 4 stays out of the way on later re-cuts too.
   hideBrollStep();
+  hideFinishStep();
   if (state.addPartsSkipped) {
     showAudioStep();
   } else {
@@ -1635,6 +1649,9 @@ function pollRenderStatus() {
       const preview = document.getElementById("resultPreview");
       preview.src = data.download_url;
       preview.style.display = "block";
+
+      // Step 8: replace footage, add logos and music, render again.
+      showFinishStep();
 
       // Automatic TTS can burn through Azure quota in one batch with no
       // per-chunk checkpoint to refresh it at — catch up once the render

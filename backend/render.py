@@ -254,13 +254,31 @@ def _broll_overlays(
     out_label: str,
 ) -> tuple[list[str], list[str]]:
     """Lays each insert's picked clips (video only) over the still frame the
-    timeline holds there, back to back from the insert's start. A clip is
-    trimmed where the insert ends; if the clips run out early, the last
-    clip's final frame is held until the insert ends.
+    timeline holds there (see _clip_overlays)."""
+    spans = [
+        (insert_start, insert_duration, clips)
+        for insert_start, (_, insert_duration), clips in zip(timeline.insert_starts, inserts, insert_clips)
+    ]
+    return _clip_overlays(spans, size, frame_rate, first_input_index, base_label, out_label)
+
+
+def _clip_overlays(
+    spans: list[tuple[float, float, list[tuple[str, float, float]]]],
+    size: tuple[int, int],
+    frame_rate: str,
+    first_input_index: int,
+    base_label: str,
+    out_label: str,
+    label_prefix: str = "broll",
+) -> tuple[list[str], list[str]]:
+    """Lays each span's clips (video only) over the base video, back to back
+    from the span's start (`spans`: (output start, duration, clips)). A clip
+    is trimmed where the span ends; if the clips run out early, the last
+    clip's final frame is held until the span ends.
 
     Each clip is its own seeked input (`-ss`/`-t` before `-i`), so ffmpeg
     only decodes the picked seconds, and `setpts` moves it to its output
-    time; `overlay` passes the main video through until a clip's first frame
+    time; `overlay` passes the base video through until a clip's first frame
     arrives. Returns (extra input args, filter parts)."""
     width, height = size
     input_args: list[str] = []
@@ -269,12 +287,12 @@ def _broll_overlays(
     input_index = first_input_index
     count = 0
 
-    for insert_start, (_, insert_duration), clips in zip(timeline.insert_starts, inserts, insert_clips):
-        insert_end = insert_start + insert_duration
-        cursor = insert_start
+    for span_start, span_duration, clips in spans:
+        span_end = span_start + span_duration
+        cursor = span_start
         placed = []
         for path, start, end in clips:
-            length = min(end - start, insert_end - cursor)
+            length = min(end - start, span_end - cursor)
             if length < 0.05:
                 break
             placed.append((path, start, length, cursor))
@@ -282,10 +300,10 @@ def _broll_overlays(
 
         for position, (path, start, length, at) in enumerate(placed):
             is_last = position == len(placed) - 1
-            show_until = insert_end if is_last else at + length
+            show_until = span_end if is_last else at + length
             input_args += ["-ss", f"{start:.3f}", "-t", f"{length:.3f}", "-i", path]
-            clip_label = f"broll{count}"
-            next_label = f"vb{count}"
+            clip_label = f"{label_prefix}{count}"
+            next_label = f"{label_prefix}v{count}"
             parts.append(
                 f"[{input_index}:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
                 f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={frame_rate},"
@@ -558,5 +576,117 @@ def render_video_with_audio(
             "-movflags", "+faststart",
             output_path,
         ]
+
+    _run_encode(build_command)
+
+
+# --- Finishing an exported video: replaced footage, logos, music ------------
+
+LOGO_MARGIN = 0.03  # of the video's width, from the nearest edges
+LOGO_POSITIONS = ("top-left", "top-right", "bottom-left", "bottom-right")
+FINISH_MUSIC_FADE_IN = 1.0
+FINISH_MUSIC_FADE_OUT = 2.0
+
+
+def _logo_xy(position: str, margin: int) -> tuple[str, str]:
+    x = f"{margin}" if position.endswith("left") else f"main_w-overlay_w-{margin}"
+    y = f"{margin}" if position.startswith("top") else f"main_h-overlay_h-{margin}"
+    return x, y
+
+
+def render_finish(
+    input_path: str,
+    output_path: str,
+    replacements: list[tuple[float, float, list[tuple[str, float, float]]]],
+    logos: list[dict],
+    music_path: str | None = None,
+    music_db: float = -20.0,
+) -> None:
+    """Re-renders an already exported video with:
+
+    `replacements` — (start, duration, clips): the picture there is replaced
+    by the clips (video only, see _clip_overlays); the sound stays.
+
+    `logos` — dicts {path, position (LOGO_POSITIONS), size (fraction of the
+    video's width), opacity (0..1), start, end (None = to the end)}: an image
+    shown over the video in that corner for that time.
+
+    `music_path` — a track looped under the whole video at `music_db`,
+    fading in and out, mixed with the video's own sound.
+
+    The exported video itself is never changed, so this can run again with
+    other settings."""
+    duration = get_duration(input_path)
+    width, height = get_video_size(input_path)
+    frame_rate = get_frame_rate(input_path)
+    replacements = [r for r in replacements if r[1] > 0.05 and r[2]]
+    change_video = bool(replacements or logos)
+
+    inputs = ["-i", input_path]
+    next_index = 1
+    parts: list[str] = []
+
+    if change_video:
+        clip_inputs, clip_parts = _clip_overlays(
+            replacements, (width, height), frame_rate, next_index, "0:v", "replaced", "repl"
+        )
+        inputs += clip_inputs
+        next_index += clip_inputs.count("-i")
+        parts += clip_parts
+
+        current = "replaced"
+        margin = round(width * LOGO_MARGIN)
+        for number, logo in enumerate(logos):
+            inputs += ["-loop", "1", "-i", logo["path"]]
+            logo_width = max(2, round(width * logo["size"] / 2) * 2)
+            opacity = min(1.0, max(0.0, float(logo["opacity"])))
+            parts.append(
+                f"[{next_index}:v]scale={logo_width}:-1,format=rgba,"
+                f"colorchannelmixer=aa={opacity:.3f}[logo{number}]"
+            )
+            start = max(0.0, float(logo.get("start") or 0.0))
+            end = logo.get("end")
+            end = duration if end is None else min(duration, float(end))
+            x, y = _logo_xy(logo["position"], margin)
+            # shortest=1: the looped image would otherwise never end.
+            parts.append(
+                f"[{current}][logo{number}]overlay=x={x}:y={y}:shortest=1:"
+                f"enable='between(t,{start:.6f},{end:.6f})'[lv{number}]"
+            )
+            current = f"lv{number}"
+            next_index += 1
+        parts.append(f"[{current}]format=yuv420p[outv]")
+
+    audio_map = "0:a?"
+    if music_path:
+        inputs += ["-stream_loop", "-1", "-i", music_path]
+        aformat = f"aformat=sample_rates={_MIX_SAMPLE_RATE}:channel_layouts=stereo"
+        fade_in = min(FINISH_MUSIC_FADE_IN, duration / 3)
+        fade_out = min(FINISH_MUSIC_FADE_OUT, duration / 3)
+        parts.append(
+            f"[{next_index}:a]atrim=start=0:end={duration:.3f},asetpts=PTS-STARTPTS,{aformat},"
+            f"afade=t=in:st=0:d={fade_in:.3f},afade=t=out:st={duration - fade_out:.3f}:d={fade_out:.3f},"
+            f"volume={music_db}dB[music]"
+        )
+        if has_audio_stream(input_path):
+            parts.append(f"[0:a]{aformat}[orig]")
+            parts.append("[orig][music]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[outa]")
+        else:
+            parts.append("[music]anull[outa]")
+        audio_map = "[outa]"
+        next_index += 1
+
+    if not change_video and not music_path:
+        raise ValueError("Nothing to change: no replaced footage, no logo and no music.")
+
+    def build_command(ffmpeg: str, codec_args: list[str]) -> list[str]:
+        command = [ffmpeg, "-y", *inputs]
+        if parts:
+            command += ["-filter_complex", ";".join(parts)]
+        command += ["-map", "[outv]" if change_video else "0:v", "-map", audio_map]
+        command += codec_args if change_video else ["-c:v", "copy"]
+        command += ["-c:a", "aac", "-b:a", "192k"] if music_path else ["-c:a", "copy"]
+        command += ["-t", f"{duration:.3f}", "-movflags", "+faststart", output_path]
+        return command
 
     _run_encode(build_command)

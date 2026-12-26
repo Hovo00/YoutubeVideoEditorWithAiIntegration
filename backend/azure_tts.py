@@ -16,9 +16,9 @@ import urllib.error
 import urllib.request
 from datetime import datetime
 from pathlib import Path
-from xml.sax.saxutils import escape
 
 from .pauses import strip_markers
+from .phonemes import to_ssml
 from .yo import add_yo
 
 # Voices offered from Azure AI Speech -> human label.
@@ -116,9 +116,9 @@ def synthesize_to_file(text: str, voice_name: str, output_path: str, rate: float
 
     locale = spoken_locale(voice_name)
     text = strip_markers(text)
-    if locale == "ru-RU":
-        text = add_yo(text)
-    body = f'<prosody rate="{rate}">{escape(text)}</prosody>'
+    # Phoneme tags from the pronunciation rules stay real SSML tags.
+    spoken = to_ssml(text, add_yo if locale == "ru-RU" else (lambda s: s))
+    body = f'<prosody rate="{rate}">{spoken}</prosody>'
     if voice_name in _SPOKEN_LOCALE:
         # A multilingual voice speaking another language than its own.
         body = f'<lang xml:lang="{locale}">{body}</lang>'

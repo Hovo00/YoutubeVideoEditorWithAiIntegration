@@ -92,7 +92,7 @@ each time:
 
 The app writes `workspace/project.md` when the user picks what to make.
 **Read it before every mode** (if it doesn't exist, assume a re-voice edit
-with no translation). It has three lines:
+with no translation and no rephrasing). It has four lines:
 
 - `Work type:` — `revoice` (cut the video and voice it, optionally with new
   parts — Mode 4) or `review` (a review of someone else's review: the
@@ -131,6 +131,56 @@ with no translation). It has three lines:
     keep their original text.
   - **Modes 4 and 5:** `script.md` is already in the output language (its
     `Language:` line says so) — write the new parts in it.
+- `Text:` — `as spoken` (the default: the outline body is the speaker's own
+  words, only Whisper's mistakes are fixed) or **REPHRASE** (see
+  "Rephrasing" right below).
+
+### Rephrasing (when project.md says `Text: REPHRASE`)
+
+The kept parts are voiced with text-to-speech in **your own words**, not
+the speaker's. The point is a clean, natural voice-over that follows every
+rule the user has written down for this kind of video.
+
+1. **Read the rules first**, before writing anything:
+   `knowledge/README.md` (index), `knowledge/generic/rules.md`, and the
+   topic and language files that fit this video — at least the
+   `tts_rules.md` for the topic and the output language (e.g.
+   `knowledge/mma/russian/tts_rules.md` for an MMA video voiced in
+   Russian). Pick the topic from what the video is about; if it's unclear
+   which topic applies, ask in chat before writing.
+2. **Mode 2 (outline):** this replaces the "actual transcript text — not a
+   summary, not a paraphrase" rule for the **body text only**. Each body
+   is a rephrasing of exactly that span's cues (first correcting Whisper's
+   mistakes, and translating too when the output language says TRANSLATE):
+   - **Same content:** every statement, fact, name, number and quote, in
+     the same order. No new facts, no opinions of your own, nothing left
+     out. Rephrase the wording, not the meaning.
+   - **Same length:** the body is spoken over its own original video
+     window, so keep it about as long to say as the original (Russian runs
+     10–20% longer than English: tighten wording rather than drop content).
+   - **Better for the ear:** remove filler, false starts and repetitions,
+     split run-on sentences, keep the channel's voice (see
+     `knowledge/README.md`).
+   - **Apply every rule from step 1:** never use the words the rules ban
+     and use their replacements; write stresses exactly as the rules say —
+     the stress mark (U+0301, e.g. `бойцо́вского`) where a rule says so, and
+     an IPA phoneme tag where a rule gives one, written right in the text:
+     `<phoneme alphabet="ipa" ph="ˈvolkəf">Волков</phoneme>` (the app sends
+     these tags to Azure as real SSML; never use any other markup). Plus
+     everything in "Spelling for text-to-speech" (`ё`, `самому`,
+     punctuation, abbreviations).
+   - Titles, boundaries and timestamps follow the normal Mode 2 rules
+     unchanged. `pauses.md` quotes come from the rephrased body.
+   - Before saving, do one extra pass **only for the rules from step 1**:
+     go through the banned words and the stress table one by one and check
+     the whole outline for each of them.
+3. **Mode 3 (autonomous):** exactly as with TRANSLATE: first do Mode 2 in
+   full (rephrased `outline.md` and `pauses.md`), then cut **whole outline
+   sections only**.
+4. **Modes 4 and 5:** `script.md` already holds the rephrased text; new
+   parts follow the same rules from step 1.
+5. In your chat reply, list which rules files you applied and any rule you
+   couldn't follow.
 
 **If you don't have file access** (e.g. plain ChatGPT/Gemini web chat) —
 ignore the mode names; just use the TRANSCRIPT + INSTRUCTION template at
@@ -200,7 +250,8 @@ When asked to do "Mode 2":
      since it's based on the cues themselves — this is specifically about
      the title, since that's the one thing you're phrasing yourself.)
    - Follow the heading with **the actual transcript text for that span —
-     not a summary, not a paraphrase.** Take every cue you assigned to this
+     not a summary, not a paraphrase** (unless `workspace/project.md` says
+     `Text: REPHRASE` — then see "Rephrasing"). Take every cue you assigned to this
      paragraph/sub-paragraph (per rule 3, each cue belongs to exactly one)
      and write out their text, concatenated in order, as continuous prose —
      no per-cue timestamps, no omissions, no added words beyond the
@@ -553,8 +604,8 @@ information" — you decide which whole cue blocks to remove to satisfy it,
 then produce the output described below. **If I haven't asked for a
 change, don't make one** — no instruction means no cuts, and nothing in the
 transcript gets touched or reworded regardless. No outline is involved in
-this mode — except when `workspace/project.md` says TRANSLATE (see
-"Project settings and translation").
+this mode — except when `workspace/project.md` says TRANSLATE or
+`Text: REPHRASE` (see "Project settings and translation" and "Rephrasing").
 
 ### Hard rules — do not break these
 

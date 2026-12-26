@@ -6,6 +6,7 @@ the rules for working with the user (answer questions, voice choice, one-off vs 
 
 ```
 knowledge/
+├── videos_made.md   every video/Short already made (check before suggesting topics; update when one is finished)
 ├── generic/            rules for every video, whatever the topic or language
 │   └── rules.md
 ├── mma/

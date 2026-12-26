@@ -2,8 +2,11 @@
 
 Default layout "full": footage fills 1080x1920, the ONLY text is the captions (rule), plus an optional
 branded "outro" card over the last line. Legacy layout "split": top 560 px text board + 1080x1360 footage.
-Drawings: arc, box, spot, glow (body-part outline), ring, trail (strike light trail), flash (impact burst), steps (footprints),
+Drawings: iso (isolate a fighter: colour outline + glow, everything else dark/grey; masks from segment.py),
+zoom (shot-level animated punch-in), arc, box, spot, glow (body-part outline), ring, trail (strike light trail), flash (impact burst), steps (footprints),
 fat (tapered arrow), dim (darken frame); label is skipped in subtitles-only mode.
+Style "brutal" (spec "style"): black-italic captions on a red slash with glitch, VS intro block (line "intro": true),
+hazard-tape outro, white flash + RGB split on every cut (the look of the Mousasi long video).
 Shots: speed 0 = freeze frame; "stack": [sub-shots] = 2-3 strips on one screen (pattern episodes).
 Rules for content and workflow: knowledge/mma/breakdown_shorts.md
 
@@ -16,10 +19,11 @@ Coordinates in a spec are always in SOURCE pixels after the source "crop" (what 
 """
 import hashlib, json, math, os, subprocess, sys
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 PROJ = Path(__file__).resolve().parents[2]
 VPY = str(PROJ / ".venv/bin/python")
+AIPY = "/home/hovo/mma-imagegen/venv/bin/python"   # torch + torchvision (CUDA) for segment.py
 LIB = PROJ / "media/library"
 KEYS = Path("/home/hovo/Downloads/keys.txt")
 W, H, FPS = 1080, 1920, 30
@@ -58,6 +62,7 @@ class Spec:
         self.work = self.dir / "work"; self.work.mkdir(exist_ok=True)
         self.name = s["name"]
         self.layout = s.get("layout", "full")
+        self.brutal = s.get("style") == "brutal"
         self.subs_only = s.get("text_mode", "subtitles_only") == "subtitles_only"
         self.voice = s.get("voice", {}).get("name", "fr-FR-RemyMultilingualNeural")
         self.rate = s.get("voice", {}).get("rate", 1.08)
@@ -91,13 +96,16 @@ def voice(spec, text):
             if line.startswith("export ") and "=" in line:
                 k, v = line[7:].split("=", 1); env[k.strip()] = v.strip().strip('"').strip("'")
         raw = {k: f'<phoneme alphabet="ipa" ph="{ipa}">{w}</phoneme>' for k, (w, ipa) in spec.phon.items()}
-        code = ("import sys, json; sys.path.insert(0, sys.argv[1]); import backend.azure_tts as AT; e = AT.escape; raw = json.loads(sys.argv[5])\n"
-                "def p(t):\n    t = e(t)\n    for k, v in raw.items(): t = t.replace(k, v)\n    return t\n"
-                "AT.escape = p; AT.synthesize_to_file(sys.argv[2], sys.argv[3], sys.argv[4], rate=float(sys.argv[6]))")
+        # azure_tts turns inline <phoneme> tags into real SSML itself (backend/phonemes.py) and escapes the rest
+        code = ("import sys, json; sys.path.insert(0, sys.argv[1]); import backend.azure_tts as AT; raw = json.loads(sys.argv[5])\n"
+                "t = sys.argv[2]\nfor k, v in raw.items(): t = t.replace(k, v)\n"
+                "AT.synthesize_to_file(t, sys.argv[3], sys.argv[4], rate=float(sys.argv[6]))")
         run([VPY, "-c", code, str(PROJ), text, spec.voice, str(mp3), json.dumps(raw), str(spec.rate)], cwd=str(PROJ), env=env)
     if not wav.exists():
         run(["ffmpeg", "-v", "error", "-y", "-i", str(mp3), "-af",
-             "silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,"
+             # tail: -65 dB and keep 0.12 s, a -45 dB trim cut soft word endings ("комментариях" lost its "х", 26 Dec 2026)
+             "silenceremove=start_periods=1:start_threshold=-45dB,areverse,"
+             "silenceremove=start_periods=1:start_threshold=-65dB:start_silence=0.12,areverse,"
              "aresample=48000", "-ac", "1", str(wav)])
     return wav
 
@@ -159,7 +167,134 @@ def cap_style_img(spec, chunk, age, now, st):
     return out
 
 
+# ---------------- style "brutal" ----------------
+BR_RED, BR_YEL, BR_CYAN, BR_INK = (227, 0, 27), (255, 212, 0), (0, 220, 255), (244, 241, 234)
+BR_HEAD = NOTO + "NotoSansDisplay-ExtraCondensedBlackItalic.ttf"
+BR_MONO = NOTO + "NotoSansMono-CondensedBold.ttf"
+
+
+def br_slash(d, x0, y0, x1, y1, col, skew=0.32):
+    s = (y1 - y0) * skew
+    d.polygon([(x0 + s, y0), (x1 + s, y0), (x1 - s * 0.2, y1), (x0 - s * 0.2, y1)], fill=col)
+
+
+def br_text(im, xy, text, f, col, anchor="lm", shadow=8, glitch=0.0):
+    """Hard offset shadow (no blur) + optional cyan/red misregistration."""
+    d = ImageDraw.Draw(im); x, y = xy
+    d.text((x + shadow, y + shadow), text, font=f, fill=(0, 0, 0, 235), anchor=anchor)
+    if glitch > 0:
+        g = int(10 * glitch)
+        d.text((x - g, y), text, font=f, fill=BR_CYAN + (int(200 * glitch),), anchor=anchor)
+        d.text((x + g, y), text, font=f, fill=BR_RED + (int(220 * glitch),), anchor=anchor)
+    d.text((x, y), text, font=f, fill=col, anchor=anchor, stroke_width=3, stroke_fill=(8, 8, 10))
+
+
+def cap_brutal_img(spec, chunk, age, now):
+    """Captions: ExtraCondensed Black Italic caps, active word on a blood-red slash, key words hazard yellow,
+    hard shadow, a short cyan/red glitch when a new caption appears."""
+    st = spec.s.get("caption", {}); size = st.get("size", 132)
+    f = F(BR_HEAD, size)
+    words = [w.upper() for w, _ in chunk]; times = [t for _, t in chunk]
+    act = max([i for i, t in enumerate(times) if t <= now] or [0])
+    gap = f.getlength(" ") * 0.9; widths = [f.getlength(w) for w in words]
+    hgt = int(size * 1.55); tw = int(sum(widths) + gap * (len(words) - 1) + 120)
+    im = Image.new("RGBA", (tw, hgt), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    x, cy = 50, hgt // 2
+    gl = max(0.0, 1 - age / 0.16)
+    for i, w in enumerate(words):
+        col = spec.key.get(w.lower().strip(".,?!—:«»"), BR_INK)
+        if i == act:
+            k = min(1, (now - times[i]) / 0.07) if now >= times[i] else 1
+            pad = 16
+            br_slash(d, x - pad, cy - size * 0.46, x - pad + (widths[i] + 2 * pad) * k, cy + size * 0.42, BR_RED + (255,))
+            col = BR_INK if col == BR_INK else (col if col != BR_RED else BR_INK)
+        br_text(im, (x, cy), w, f, col, glitch=gl)
+        x += widths[i] + gap
+    if im.width > W - 50: im = im.resize((W - 50, int(im.height * (W - 50) / im.width)), Image.LANCZOS)
+    sc = 1.0 + max(0.0, 0.16 * (1 - age / 0.10))
+    if sc != 1: im = im.resize((int(im.width * sc), int(im.height * sc)), Image.LANCZOS)
+    return im
+
+
+def br_tape(im, y, h, text, k=1.0, x0=-40, x1=W + 40):
+    """Hazard tape: yellow/black diagonal stripes with a black label box."""
+    lay = Image.new("RGBA", im.size, (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+    d.rectangle([x0, y, x1, y + h], fill=BR_YEL + (255,))
+    for sx in range(x0 - h, x1 + h, 56):
+        d.polygon([(sx, y + h), (sx + 28, y + h), (sx + 28 + h, y), (sx + h, y)], fill=(12, 12, 12, 255))
+    f = F(BR_MONO, int(h * 0.62)); tw = f.getlength(text)
+    bx = W // 2 - tw / 2 - 26
+    d.rectangle([bx, y + 6, bx + tw + 52, y + h - 6], fill=(10, 10, 11, 255))
+    d.text((W // 2, y + h // 2), text, font=f, fill=BR_YEL + (255,), anchor="mm")
+    lay = lay.rotate(-2.2, resample=Image.BICUBIC, center=(W // 2, y + h // 2))
+    if k < 1: lay = ImageChops.offset(lay, int(-W * (1 - k)), 0)
+    im.alpha_composite(lay)
+
+
+def intro_brutal(spec, t_in):
+    """VS block in the upper third over the first line: tape, FIGHTER A on a red slash, VS, FIGHTER B."""
+    o = spec.s.get("intro", {}); im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ease = lambda a: 1 - (1 - min(1, max(0, a))) ** 3
+    top = Image.new("RGBA", (W, 760), (0, 0, 0, 0)); g = ImageDraw.Draw(top)
+    for y in range(760): g.line([(0, y), (W, y)], fill=(0, 0, 0, int(190 * (1 - y / 760) ** 1.3)))
+    im.alpha_composite(top)
+    if o.get("tape"): br_tape(im, 150, 64, o["tape"], ease(t_in / 0.35))
+    fa = F(BR_HEAD, 150); d = ImageDraw.Draw(im)
+    a = ease((t_in - 0.15) / 0.3)
+    if a > 0:
+        tw = fa.getlength(o.get("a", "")); x = 70 - (1 - a) * 900
+        br_slash(d, x - 20, 262, x + tw + 30, 418, BR_RED + (255,))
+        br_text(im, (x, 340), o.get("a", ""), fa, BR_INK, glitch=max(0, 1 - (t_in - 0.15) / 0.25))
+    v = ease((t_in - 0.45) / 0.2)
+    if v > 0:
+        fv = F(BR_HEAD, int(120 * (2.2 - 1.2 * v)))
+        br_text(im, (W // 2, 480), "VS", fv, BR_YEL + (int(255 * v),), anchor="mm", glitch=max(0, 1 - (t_in - 0.45) / 0.3))
+    b = ease((t_in - 0.6) / 0.3)
+    if b > 0:
+        tw = fa.getlength(o.get("b", "")); x = W - 70 - tw + (1 - b) * 900
+        br_text(im, (x, 620), o.get("b", ""), fa, BR_INK, glitch=max(0, 1 - (t_in - 0.6) / 0.25))
+        ImageDraw.Draw(im).rectangle([x, 700, x + tw * b, 714], fill=BR_RED + (255,))
+    return im
+
+
+def outro_brutal(spec, t_in):
+    o = spec.s.get("outro", {}); im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    k = min(1, max(0, t_in / .3)); d = ImageDraw.Draw(im)
+    d.rectangle([0, 0, W, H], fill=(6, 6, 8, int(165 * k)))
+    br_tape(im, 520, 70, o.get("chip", "ПОЛНЫЙ РАЗБОР"), k)
+    if o.get("title"):
+        f = F(BR_HEAD, 170)
+        lines = o["title"].split("\n")
+        for j, ln in enumerate(lines):
+            a = min(1, max(0, (t_in - 0.2 - j * 0.15) / 0.25))
+            if a <= 0: continue
+            tw = f.getlength(ln); x = W // 2 - tw / 2; y = 720 + j * 175
+            if j == len(lines) - 1: br_slash(d, x - 30, y - 80, x - 30 + (tw + 60) * a, y + 78, BR_RED + (255,))
+            br_text(im, (x, y), ln, f, BR_INK + (int(255 * a),), glitch=max(0, 1 - (t_in - 0.2 - j * 0.15) / 0.25))
+    if o.get("sub"):
+        a = min(1, max(0, (t_in - 0.6) / 0.25)); fs = F(BR_HEAD, 84)
+        y = 720 + 175 * len(o.get("title", "").split("\n")) + 30
+        br_text(im, (W // 2, y), o["sub"], fs, BR_YEL + (int(255 * a),), anchor="mm")
+        bob = 14 * math.sin(t_in * 6)
+        ay = y + 110 + bob
+        d.polygon([(W // 2 - 55, ay), (W // 2 + 55, ay), (W // 2, ay + 70)], fill=BR_YEL + (int(255 * a),))
+    return im
+
+
+def brutal_cut_fx(im, k):
+    """First frames of every shot: white flash (2 frames) + RGB split decaying over 6 frames."""
+    if k >= 6: return im
+    rgb = im.convert("RGB")
+    if k < 2: rgb = Image.blend(rgb, Image.new("RGB", rgb.size, (255, 255, 255)), 0.55 if k == 0 else 0.25)
+    sh = int(14 * (1 - k / 6))
+    if sh:
+        r, g, b = rgb.split()
+        rgb = Image.merge("RGB", (ImageChops.offset(r, sh, 0), g, ImageChops.offset(b, -sh, 0)))
+    return rgb.convert("RGBA")
+
+
 def cap_img(spec, chunk, age, now=None):
+    if spec.brutal and now is not None: return cap_brutal_img(spec, chunk, age, now)
     st = spec.s.get("caption")
     if st and now is not None: return cap_style_img(spec, chunk, age, now, st)
     size = 88 if spec.layout == "split" else 112
@@ -240,10 +375,86 @@ def bez(pts, n=40):
              (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * p1[1] + t * t * p2[1]) for t in (i / n for i in range(n + 1))]
 
 
+def iso_draw(im, isos, t):
+    """Isolate one or more fighters: outside the union of their masks grey + dark, each with its own coloured
+    outline and glow."""
+    ms = []
+    for a in isos:
+        files = a.get("_mfiles")
+        if not files: continue
+        k = min(1.0, (t - a.get("t0", 0)) / max(.01, a.get("dur", .3)))
+        m = Image.open(files[min(len(files) - 1, int(round(t * FPS)))]).convert("L")
+        if m.size != im.size: m = m.resize(im.size)
+        ms.append((a, k, m.point(lambda v: 255 if v > 110 else 0)))
+    if not ms: return im
+    base = im.convert("RGB")
+    union = ms[0][2]
+    for _, _, m in ms[1:]: union = ImageChops.lighter(union, m)
+    a0, k0 = ms[0][0], min(k for _, k, _ in ms)
+    bg = ImageOps.grayscale(base).convert("RGB") if a0.get("gray", True) else base
+    bg = Image.blend(bg, Image.new("RGB", im.size, (0, 0, 0)), max(a.get("dim", 150) for a, _, _ in ms) / 255)
+    base.paste(bg, (0, 0), ImageChops.invert(union).point(lambda v: int(v * k0)))
+    for a, k, m in ms:
+        base = iso_outline(base, a, k, m)
+    return base
+
+
+def iso_outline(base, a, k, m):
+    im = base
+    col = COL[a.get("col", "red")]
+    small = m.resize((im.width // 2, im.height // 2))
+    edge = ImageChops.subtract(small.filter(ImageFilter.MaxFilter(7)), small).resize(im.size, Image.BILINEAR)
+    glow = edge.filter(ImageFilter.GaussianBlur(14)).point(lambda v: min(255, int(v * 2.2 * k)))
+    base.paste(Image.new("RGB", im.size, col), (0, 0), glow)
+    base.paste(Image.new("RGB", im.size, tuple(min(255, c + 70) for c in col)), (0, 0), edge.point(lambda v: int(v * k)))
+    if a.get("fill"):
+        base.paste(Image.new("RGB", im.size, col), (0, 0), m.point(lambda v: int(v * a["fill"] * k / 255)))
+    return base
+
+
+def apply_zoom(foot, s, t, view):
+    """Shot-level "zoom": [{"c": [x, y] source px, "k": 1.6, "t0": s, "dur": s, "back": s (optional zoom-out time)}]."""
+    z, c = 1.0, None
+    for q in s.get("zoom", []):
+        if t < q.get("t0", 0): continue
+        u = min(1.0, (t - q.get("t0", 0)) / max(.01, q.get("dur", .5))); u = 1 - (1 - u) ** 3
+        if q.get("back") is not None and t > q["back"]:
+            v = min(1.0, (t - q["back"]) / max(.01, q.get("dur", .5))); u *= 1 - (1 - (1 - v) ** 3)
+        z = 1 + (q.get("k", 1.6) - 1) * u; c = view.pt(q["c"])
+    if c is None or z <= 1.001: return foot
+    w, h = foot.width / z, foot.height / z
+    x0 = max(0, min(foot.width - w, c[0] - w / 2)); y0 = max(0, min(foot.height - h, c[1] - h / 2))
+    return foot.crop((int(x0), int(y0), int(x0 + w), int(y0 + h))).resize(foot.size, Image.BICUBIC)
+
+
+def iso_prepare(spec, s, path, view, sp, n):
+    """Writes the shot's frames to work/iso_<hash>/frames and runs segment.py once per shot (cached).
+    Returns the frame files (render reads them instead of decoding the source again)."""
+    isos = [a for a in s.get("anns", []) if a["kind"] == "iso"]
+    if not isos: return None
+    key = hashlib.md5(json.dumps([str(path), s["t"], sp, n, round(view.x0), round(view.w), view.fit,
+                                  [a["pt"] for a in isos]]).encode()).hexdigest()[:10]
+    d = spec.work / f"iso_{key}"; fd = d / "frames"
+    if not (d / "done").exists():
+        fd.mkdir(parents=True, exist_ok=True); last = None
+        for k, fr in enumerate(shot_frames(path, view, s["t"], sp, 1 if sp == 0 else n, False)):
+            fr = fr or last; last = fr
+            if fr is not None: fr.save(fd / f"f{k:05d}.jpg", quality=93)
+        pts = []
+        for a in isos: x, y = view.pt(a["pt"]); pts += [f"{x:.0f}", f"{y:.0f}"]
+        run([AIPY, str(Path(__file__).parent / "segment.py"), str(fd), str(d), *pts])
+        (d / "done").write_text("ok")
+    for i, a in enumerate(isos): a["_mfiles"] = sorted((d / f"p{i}").glob("f*.png"))
+    return sorted(fd.glob("f*.jpg"))
+
+
 def draw_anns(im, anns, t, view):
     if not anns: return im.convert("RGBA")
+    isos = [a for a in anns if a["kind"] == "iso" and a.get("t0", 0) <= t <= a.get("t1", 1e9)]
+    if isos: im = iso_draw(im, isos, t)
     lay = Image.new("RGBA", im.size, (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
     for a in anns:
+        if a["kind"] == "iso": continue
         if t < a.get("t0", 0) or t > a.get("t1", 1e9): continue
         k = min(1.0, (t - a.get("t0", 0)) / max(.01, a.get("dur", .35)))
         col = COL[a.get("col", "white")]
@@ -388,7 +599,7 @@ def render(spec, line_range=None, draft=False):
         audio.append((wav, t)); ws = sum(s.get("w", 1) for s in ln["shots"]); tt = t
         for s in ln["shots"]:
             L = D * s.get("w", 1) / ws
-            plan.append(dict(t=tt, L=L, shot=s, board=ln.get("board"), line_t=t, outro=bool(ln.get("outro")))); tt += L
+            plan.append(dict(t=tt, L=L, shot=s, board=ln.get("board"), line_t=t, outro=bool(ln.get("outro")), intro=bool(ln.get("intro")))); tt += L
         t += D
     T = t + 0.6; plan[-1]["L"] += 0.6
     caps.sort(key=lambda x: x[0])
@@ -428,20 +639,26 @@ def render(spec, line_range=None, draft=False):
             continue
         path, crop = spec.source(s.get("src", "main")); view = View(crop, s.get("cx", crop[2] / 2), s.get("fit"))
         sp = s.get("speed", 1.0)
-        for k, fr in enumerate(shot_frames(path, view, s["t"], sp, n, draft)):
+        files = iso_prepare(spec, s, path, view, sp, n)
+        gen = ((Image.open(files[min(j, len(files) - 1)]).convert("RGB") for j in range(n)) if files
+               else shot_frames(path, view, s["t"], sp, n, draft))
+        for k, fr in enumerate(gen):
             fr = fr or last; last = fr; now = gi / FPS
             anns = [dict(a, _hide=True) if (spec.subs_only and a["kind"] == "label") else a for a in s.get("anns", [])]
             foot = draw_anns(fr, anns, k / FPS, view)
+            if s.get("zoom"): foot = apply_zoom(foot, s, k / FPS, view)
             if sp < .9 and not spec.subs_only:
                 d = ImageDraw.Draw(foot); d.rounded_rectangle([W - 210, 24, W - 30, 84], 12, fill=(0, 0, 0, 180))
                 d.text((W - 120, 54), f"x{sp:g}".replace(".", ","), font=F(MONO, 36), fill=COL["cyan"], anchor="mm")
+            if spec.brutal: foot = brutal_cut_fx(foot, k)
             im = Image.new("RGBA", (W, H), (0, 0, 0, 255)); im.alpha_composite(foot, (0, TOP))
+            if spec.brutal and p["intro"]: im.alpha_composite(intro_brutal(spec, now - p["line_t"]))
             if spec.layout == "split" and p["board"]:
                 im.alpha_composite(board(spec, p["board"], now - p["line_t"]), (0, 0))
                 ImageDraw.Draw(im).rectangle([0, TOP - 4, W, TOP + 4], fill=COL["red"])
-            if p["outro"]: im.alpha_composite(outro(spec, now - p["line_t"]))
+            if p["outro"]: im.alpha_composite((outro_brutal if spec.brutal else outro)(spec, now - p["line_t"]))
             cur = [c for c in caps if c[0] <= now]
-            if cur:
+            if cur and not (spec.brutal and p["outro"] and spec.s.get("outro", {}).get("hide_caps")):
                 ci = cap_img(spec, cur[-1][1], now - cur[-1][0], now - cur[-1][2])
                 cy = 492 if spec.layout == "split" else spec.s.get("caption", {}).get("y", 1500)
                 im.alpha_composite(ci, (int(W / 2 - ci.width / 2), int(cy - ci.height / 2)))

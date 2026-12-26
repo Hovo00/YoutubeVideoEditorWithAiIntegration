@@ -13,9 +13,13 @@ Edit a video by editing its transcript text, instead of a timeline.
      quoting, and Claude writes your own review around them.
    - **Output language** — the video's own, or **Russian**: Claude then writes the outline
      and every new part in Russian, and the video is voiced in Russian.
+   - **Text** — as spoken (only Whisper's mistakes fixed), or **Rephrase**: Claude rewrites
+     the kept text in its own words following the rules in `knowledge/` (words never to use,
+     stresses, `ё`), keeping the meaning, names, numbers and length. Stresses given as IPA
+     phoneme tags reach Azure TTS as real SSML.
 3. Choose one of three editing modes:
    - **Manual** — every Whisper cue shown with its timestamp; check the ones to remove,
-     no AI involved. Not available when translating.
+     no AI involved. Not available when translating or rephrasing.
    - **AI outline** — copy a prompt into Claude Desktop/Code; it structures the transcript
      into titled paragraphs (correcting Whisper mis-transcriptions as it goes, and
      translating when asked, per [`AI_EDITING_INSTRUCTIONS.md`](AI_EDITING_INSTRUCTIONS.md))
@@ -48,6 +52,14 @@ Edit a video by editing its transcript text, instead of a timeline.
    out). Tracks you add are saved in `media/music/` for later projects; you can
    switch tracks or delete them in the app.
 8. Render and download.
+9. Optional finishing, right after the export: change the exported video and render it
+   again (the export itself is kept, so you can render as many times as you like):
+   - **Replace footage** — pick stretches of the export and show clips from the main video,
+     the export itself or any YouTube link instead (picture only; the sound stays).
+   - **Logos** — one logo for the whole video, or different logos in different corners for
+     different parts (size and opacity adjustable). Logos are saved in `media/logos/`.
+   - **Music** — a saved track looped under the whole video at the volume you set (dB),
+     fading in and out.
 
 **New video from a script** (the second choice on step 1) makes a video without a
 source video: describe the topic (Claude researches it), paste your resources, or paste

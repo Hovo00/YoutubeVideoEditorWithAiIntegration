@@ -12,7 +12,7 @@ Run:  python3 footage.py spec.json [--sheet t1,t2,... out.jpg]
 """
 import json, math, subprocess, sys
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFilter, ImageEnhance
+from PIL import Image, ImageDraw, ImageFilter, ImageEnhance, ImageChops
 import engine as E
 from engine import F, CAP, BOLD, MONO, col, pop, smooth, lerp, clamp, bez, head, dashed
 
@@ -50,7 +50,7 @@ def src_frames(spec, t0, t1, idxs):
     """Yield source frames (PIL RGB) for sorted source-frame offsets idxs (at source fps) from t0."""
     sw, sh, sfps = spec["src_w"], spec["src_h"], spec["src_fps"]
     vf = []
-    for x, y, w, h in spec.get("delogo", []):   # remove, then soften the patch so crossing players don't streak
+    for x, y, w, h in ([] if spec.get("delogo_mode") == "key" else spec.get("delogo", [])):   # remove, then soften the patch so crossing players don't streak
         vf.append(f"delogo=x={x}:y={y}:w={w}:h={h}")
     if spec.get("hq", True): vf.append("hqdn3d=2:1.5:3:3")   # clean compression noise before the upscale
     vf = ",".join(vf) or "null"
@@ -100,9 +100,10 @@ def glow_text(im, s, x, y, size=84, c="green", k=1.0, maxw=W - 80):
 
 
 def name_tag(d, x, y, s, c="white", k=1.0):
-    f = F(CAP, 46); tw = f.getlength(s); y = y - 30 * (1 - k)
-    d.rounded_rectangle([x - tw / 2 - 18, y - 92, x + tw / 2 + 18, y - 38], 12, fill=(10, 12, 14, int(225 * k)), outline=col(c, 255 * k), width=3)
-    d.text((x, y - 65), s, font=f, fill=col(c, 255 * k), anchor="mm")
+    f = F(CAP, 46); tw = f.getlength(s); y = max(y - 30 * (1 - k), 110)
+    bx = clamp(x, tw / 2 + 30, W - tw / 2 - 30)   # keep the box on screen; the pointer stays on the player
+    d.rounded_rectangle([bx - tw / 2 - 18, y - 92, bx + tw / 2 + 18, y - 38], 12, fill=(10, 12, 14, int(225 * k)), outline=col(c, 255 * k), width=3)
+    d.text((bx, y - 65), s, font=f, fill=col(c, 255 * k), anchor="mm")
     d.polygon([(x - 14, y - 36), (x + 14, y - 36), (x, y - 14)], fill=col(c, 255 * k))
 
 
@@ -180,11 +181,26 @@ def render_shot(spec, sh):
         yield i / FPS, fr
 
 
+def key_out(fr, box, spec):
+    """Remove a coloured text watermark (e.g. red script) without blurring what passes under it: only the
+    watermark-coloured pixels are replaced, filled in from the surrounding pixels by diffusion."""
+    m = 12; bx = (box[0] - m, box[1] - m, box[0] + box[2] + m, box[1] + box[3] + m); reg = fr.crop(bx)
+    r, g, b = reg.split(); dom = ImageChops.darker(ImageChops.subtract(r, g), ImageChops.subtract(r, b))
+    lo, mn = spec.get("delogo_key", [30, 70])
+    mask = ImageChops.multiply(dom.point(lambda v: 255 if v > lo else 0), r.point(lambda v: 255 if v > mn else 0)).filter(ImageFilter.MaxFilter(spec.get("delogo_grow", 5)))
+    keep = ImageChops.invert(mask); out = reg.copy(); out.paste(reg.filter(ImageFilter.GaussianBlur(12)).convert("L").convert("RGB"), (0, 0), mask)
+    for _ in range(spec.get("delogo_iters", 40)):   # diffusion fill: blur, then put the known (non-watermark) pixels back
+        out = out.filter(ImageFilter.GaussianBlur(3)); out.paste(reg, (0, 0), keep)
+    fr = fr.copy(); fr.paste(out, bx[:2]); return fr
+
+
 _FM = {}
 def compose(spec, sh, u, fr, T, gt):
     cx, cy, h = kf_at(sh["crop"], u); win = Win(cx, cy, h, spec["src_w"], spec["src_h"])
     hq = spec.get("hq", True)
-    for x, y, w, h in spec.get("delogo", []):   # feathered soft patch over the removed logo (no streaks, no hard edges)
+    if spec.get("delogo_mode") == "key":
+        for bx in spec.get("delogo", []): fr = key_out(fr, bx, spec)
+    for x, y, w, h in ([] if spec.get("delogo_mode") == "key" else spec.get("delogo", [])):   # feathered soft patch over the removed logo (no streaks, no hard edges)
         m = 40; box = (x - m, y - m, x + w + m, y + h + m); reg = fr.crop(box)
         if not _FM.get(box):
             fm = Image.new("L", reg.size, 0); ImageDraw.Draw(fm).rounded_rectangle([m // 2, m // 2, reg.width - m // 2, reg.height - m // 2], 30, fill=255)

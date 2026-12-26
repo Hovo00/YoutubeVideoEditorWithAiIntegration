@@ -11,7 +11,7 @@
 const broll = {
   sources: [], // {id, title, status, progress, error, duration, has_filmstrip}
   parts: [], // {index, title, text, estimate_seconds, clips}
-  openPart: null, // index of the part whose picker is open
+  openPart: null, // the part whose picker is open (a part object)
   pollTimer: null,
   picker: null, // the open picker's live state (see openPicker)
   lastPosition: {}, // source_id -> where its last window ended
@@ -31,7 +31,9 @@ function sourceById(id) {
 
 function sourceTitle(source) {
   if (!source) return "?";
-  return source.id === "main" ? t("broll_source_main") : source.title;
+  if (source.id === "main") return t("broll_source_main");
+  if (source.id === "export") return t("broll_source_export");
+  return source.title;
 }
 
 function clipLength(clip) {
@@ -97,8 +99,13 @@ document.getElementById("brollContinueBtn").addEventListener("click", () => {
 
 // --- Sources -----------------------------------------------------------------
 
+// Every source list on the page (this step's and the finishing step's).
 function renderSources() {
-  const list = document.getElementById("brollSourceList");
+  for (const list of document.querySelectorAll("[data-source-chips]")) renderSourceList(list);
+  if (typeof onFinishSourcesChanged === "function") onFinishSourcesChanged();
+}
+
+function renderSourceList(list) {
   list.innerHTML = "";
   for (const source of broll.sources) {
     const chip = document.createElement("span");
@@ -125,7 +132,7 @@ function renderSources() {
       chip.append(stateEl);
     }
 
-    if (source.id !== "main") {
+    if (source.id !== "main" && source.id !== "export") {
       const remove = document.createElement("button");
       remove.className = "chip-x";
       remove.textContent = "✕";
@@ -158,13 +165,13 @@ function pollSourcesIfNeeded() {
   }, 1500);
 }
 
-document.getElementById("brollAddSourceBtn").addEventListener("click", addSourceFromInput);
+document.getElementById("brollAddSourceBtn").addEventListener("click", () => addSourceFromInput());
 document.getElementById("brollUrlInput").addEventListener("keydown", (e) => {
   if (e.key === "Enter") addSourceFromInput();
 });
 
-async function addSourceFromInput() {
-  const input = document.getElementById("brollUrlInput");
+async function addSourceFromInput(inputId = "brollUrlInput", statusId = "brollStatus") {
+  const input = document.getElementById(inputId);
   const url = input.value.trim();
   if (!url) {
     alert(t("alert_need_broll_url"));
@@ -178,7 +185,7 @@ async function addSourceFromInput() {
     if (broll.picker) renderPickerTabs();
     pollSourcesIfNeeded();
   } catch (err) {
-    document.getElementById("brollStatus").textContent = t("broll_add_source_failed", { detail: err.message });
+    document.getElementById(statusId).textContent = t("broll_add_source_failed", { detail: err.message });
   }
 }
 
@@ -230,15 +237,15 @@ function renderParts() {
 
     const row = document.createElement("div");
     row.className = "row";
-    if (broll.openPart !== part.index) {
+    if (broll.openPart !== part) {
       const chooseBtn = document.createElement("button");
       chooseBtn.textContent = t("broll_choose_button");
-      chooseBtn.addEventListener("click", () => openPicker(part.index));
+      chooseBtn.addEventListener("click", () => openPicker(part));
       row.append(chooseBtn);
       card.append(row);
     }
 
-    if (broll.openPart === part.index && pickerEl) card.append(pickerEl);
+    if (broll.openPart === part && pickerEl) card.append(pickerEl);
     container.appendChild(card);
   });
 }
@@ -290,7 +297,7 @@ function renderClipList(part) {
     range.textContent = `${formatTime(clip.start)} → ${formatTime(clip.end)}  (${fmtSeconds(clipLength(clip))}s)`;
 
     const preview = iconButton("▶", t("broll_clip_preview_title"), () => {
-      openPicker(part.index, { sourceId: clip.source_id, start: clip.start, end: clip.end, play: true });
+      openPicker(part, { sourceId: clip.source_id, start: clip.start, end: clip.end, play: true });
     });
     const up = iconButton("↑", t("broll_clip_up_title"), () => moveClip(part, i, -1));
     up.disabled = i === 0;
@@ -322,7 +329,24 @@ function moveClip(part, index, delta) {
   saveClips(part, clips);
 }
 
+// A part from another step (the finishing step's replaced parts) brings its
+// own `save(clips)` and `render()`; the picker and clip list work the same.
+function renderPartOwner(part) {
+  if (part && part.render) part.render();
+  else renderParts();
+}
+
 async function saveClips(part, clips) {
+  if (part.save) {
+    try {
+      await part.save(clips);
+      part.render();
+      if (broll.picker) drawPicker();
+    } catch (err) {
+      part.showError(err.message);
+    }
+    return;
+  }
   try {
     const data = await postForm(brollUrl("/clips"), {
       project_id: state.projectId,
@@ -347,11 +371,12 @@ function remainingSeconds(part) {
   return Math.max(MIN_CLIP_SECONDS, part.estimate_seconds - partFilled(part));
 }
 
-function openPicker(partIndex, focus) {
-  const part = broll.parts.find((p) => p.index === partIndex);
+// `target`: a part object (or, for this step's parts, its index).
+function openPicker(target, focus) {
+  const part = typeof target === "object" ? target : broll.parts.find((p) => p.index === target);
   if (!part) return;
   closePicker();
-  broll.openPart = partIndex;
+  broll.openPart = part;
 
   const el = buildPickerElement();
   broll.picker = {
@@ -366,7 +391,7 @@ function openPicker(partIndex, focus) {
     seekPending: null,
     rafId: null,
   };
-  renderParts();
+  renderPartOwner(part);
   renderPickerTabs();
   loadPickerSource(broll.picker.sourceId, focus);
   el.focus({ preventScroll: true });
@@ -388,7 +413,7 @@ function closePicker() {
   picker.el.remove();
   broll.picker = null;
   broll.openPart = null;
-  renderParts();
+  renderPartOwner(picker.part);
 }
 
 function buildPickerElement() {

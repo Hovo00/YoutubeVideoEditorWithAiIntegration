@@ -74,6 +74,70 @@ const TRANSLATIONS = {
       "Claude writes the outline, the kept text and every new part in {lang}. The edited video " +
       "is voiced in {lang} with TTS; manual cue-by-cue editing isn't available, because the " +
       "text has to be translated.",
+    rephrase_label: "Text",
+    rephrase_off_option: "As spoken — only fix transcription errors",
+    rephrase_on_option: "Rephrase — Claude rewrites it following our rules",
+    rephrase_off_desc: "The kept parts are voiced with the speaker's own words (only transcription errors are fixed).",
+    rephrase_on_desc:
+      "Claude rewrites the text in its own words, keeping the meaning, names and numbers, and follows " +
+      "the rules in knowledge/: words never to use, stress and pronunciation, ё. Each part stays about " +
+      "as long as the original. Then it is voiced with TTS; manual cue-by-cue editing isn't available.",
+    rephrase_note_html:
+      "<b>Rephrasing</b>: the AI outline is written in Claude's own words, following the rules in knowledge/. " +
+      "With AI autonomous, Claude first writes the rephrased outline and then cuts whole sections of it.",
+    edit_mode_manual_unavailable_rephrase: "Manual — not available when rephrasing",
+    finish_heading: "8. Finishing: footage, logos, music (optional)",
+    finish_desc:
+      "Change the exported video and render it again. The export itself stays as it is, so you can " +
+      "change these settings and render as many times as you like.",
+    finish_player_time: "Player position:",
+    finish_replace_heading: "Replace footage (picture only)",
+    finish_replace_desc:
+      "Set the stretch of the exported video to replace (type the times or take them from the player " +
+      "above), add it, then pick clips for it from any video below. Only the picture changes; the sound stays.",
+    finish_from_label: "From",
+    finish_to_label: "to",
+    finish_take_time: "← player",
+    finish_add_replacement_button: "+ Add stretch to replace",
+    finish_replacement_title: "Replace {range}",
+    finish_replacement_play_title: "Play this stretch of the export",
+    finish_replacement_remove_title: "Don't replace this stretch",
+    finish_bad_range: "Enter a start and an end (e.g. 1:05 and 1:12); the end must be after the start.",
+    finish_logos_heading: "Logos",
+    finish_logos_desc:
+      "One logo for the whole video, or different logos (and corners) for different parts. A PNG with a " +
+      "transparent background looks best. Saved logos stay for your next projects.",
+    finish_logo_label: "Logo",
+    finish_logo_upload_button: "Upload a logo…",
+    finish_logo_delete_button: "Delete this logo",
+    finish_logo_delete_confirm: "Delete the saved logo {name}?",
+    finish_logo_in_use: "This logo is placed on the video; remove it from the list first.",
+    finish_logo_position_label: "Corner",
+    finish_pos_top_right: "Top right",
+    finish_pos_top_left: "Top left",
+    finish_pos_bottom_right: "Bottom right",
+    finish_pos_bottom_left: "Bottom left",
+    finish_logo_size_label: "Size",
+    finish_logo_size_unit: "% of width",
+    finish_logo_opacity_label: "Opacity",
+    finish_logo_whole_label: "Whole video",
+    finish_add_logo_button: "+ Add logo",
+    finish_logo_remove_title: "Remove this logo",
+    finish_no_logos: "— no saved logos yet —",
+    finish_need_logo: "Upload or pick a logo first.",
+    finish_music_heading: "Music",
+    finish_music_label: "Music under the whole video",
+    finish_music_none: "No music",
+    finish_music_note:
+      "The track loops under the whole video, fading in at the start and out at the end, mixed with the " +
+      "video's own sound. Use music you have the rights to.",
+    finish_render_button: "Render final video",
+    finish_download_link: "Download final video",
+    finish_rendering: "Rendering the final video… ({elapsed}s)",
+    finish_done: "Final video ready ({elapsed}s).",
+    finish_render_failed: "Could not render the final video: {detail}",
+    finish_save_failed: "Could not save: {detail}",
+    finish_load_failed: "Could not load the finishing step: {detail}",
     project_continue_button: "Continue",
     project_status_saved: "Saved. Claude reads these settings from workspace/project.md.",
     project_status_failed: "Could not save the settings: {detail}",
@@ -283,6 +347,7 @@ const TRANSLATIONS = {
     broll_add_source_button: "+ Add video",
     broll_continue_button: "Continue to audio",
     broll_source_main: "Main video",
+    broll_source_export: "Exported video",
     broll_source_downloading: "downloading… {pct}%",
     broll_source_failed: "failed",
     broll_remove_source_title: "Remove this video and its clips",
@@ -492,6 +557,70 @@ const TRANSLATIONS = {
       "Claude пишет структуру, оставленный текст и все новые части на языке: {lang}. Видео " +
       "озвучивается синтезом речи; ручное редактирование по репликам недоступно, потому что " +
       "текст нужно перевести.",
+    rephrase_label: "Текст",
+    rephrase_off_option: "Как сказано — только исправить ошибки распознавания",
+    rephrase_on_option: "Перефразировать — Claude переписывает по нашим правилам",
+    rephrase_off_desc: "Оставленные части озвучиваются словами автора (исправляются только ошибки распознавания).",
+    rephrase_on_desc:
+      "Claude переписывает текст своими словами, сохраняя смысл, имена и цифры, и соблюдает правила " +
+      "из knowledge/: запрещённые слова, ударения и произношение, буква ё. Каждая часть звучит примерно " +
+      "столько же, сколько оригинал. Затем текст озвучивается TTS; ручное редактирование по репликам недоступно.",
+    rephrase_note_html:
+      "<b>Перефразирование</b>: структура ИИ пишется своими словами Claude по правилам из knowledge/. " +
+      "В автономном режиме Claude сначала пишет перефразированную структуру, а затем вырезает её разделы целиком.",
+    edit_mode_manual_unavailable_rephrase: "Вручную — недоступно при перефразировании",
+    finish_heading: "8. Доработка: видеоряд, логотипы, музыка (необязательно)",
+    finish_desc:
+      "Измените готовое видео и отрендерите его заново. Сам экспорт не меняется, поэтому настройки " +
+      "можно менять и рендерить сколько угодно раз.",
+    finish_player_time: "Позиция плеера:",
+    finish_replace_heading: "Заменить видеоряд (только картинку)",
+    finish_replace_desc:
+      "Задайте отрезок готового видео, который нужно заменить (введите время или возьмите его из плеера " +
+      "выше), добавьте его и выберите для него клипы из любого видео ниже. Меняется только картинка, звук остаётся.",
+    finish_from_label: "С",
+    finish_to_label: "по",
+    finish_take_time: "← из плеера",
+    finish_add_replacement_button: "+ Добавить отрезок для замены",
+    finish_replacement_title: "Замена {range}",
+    finish_replacement_play_title: "Воспроизвести этот отрезок экспорта",
+    finish_replacement_remove_title: "Не заменять этот отрезок",
+    finish_bad_range: "Введите начало и конец (например, 1:05 и 1:12); конец должен быть позже начала.",
+    finish_logos_heading: "Логотипы",
+    finish_logos_desc:
+      "Один логотип на всё видео или разные логотипы (и углы) для разных частей. Лучше всего PNG с " +
+      "прозрачным фоном. Сохранённые логотипы остаются для следующих проектов.",
+    finish_logo_label: "Логотип",
+    finish_logo_upload_button: "Загрузить логотип…",
+    finish_logo_delete_button: "Удалить этот логотип",
+    finish_logo_delete_confirm: "Удалить сохранённый логотип {name}?",
+    finish_logo_in_use: "Этот логотип стоит на видео; сначала уберите его из списка.",
+    finish_logo_position_label: "Угол",
+    finish_pos_top_right: "Справа сверху",
+    finish_pos_top_left: "Слева сверху",
+    finish_pos_bottom_right: "Справа снизу",
+    finish_pos_bottom_left: "Слева снизу",
+    finish_logo_size_label: "Размер",
+    finish_logo_size_unit: "% ширины",
+    finish_logo_opacity_label: "Непрозрачность",
+    finish_logo_whole_label: "Всё видео",
+    finish_add_logo_button: "+ Добавить логотип",
+    finish_logo_remove_title: "Убрать этот логотип",
+    finish_no_logos: "— сохранённых логотипов пока нет —",
+    finish_need_logo: "Сначала загрузите или выберите логотип.",
+    finish_music_heading: "Музыка",
+    finish_music_label: "Музыка под всем видео",
+    finish_music_none: "Без музыки",
+    finish_music_note:
+      "Трек повторяется под всем видео, плавно появляется в начале и затихает в конце и смешивается со " +
+      "звуком видео. Используйте музыку, на которую у вас есть права.",
+    finish_render_button: "Рендер итогового видео",
+    finish_download_link: "Скачать итоговое видео",
+    finish_rendering: "Рендер итогового видео… ({elapsed} с)",
+    finish_done: "Итоговое видео готово ({elapsed} с).",
+    finish_render_failed: "Не удалось отрендерить итоговое видео: {detail}",
+    finish_save_failed: "Не удалось сохранить: {detail}",
+    finish_load_failed: "Не удалось загрузить шаг доработки: {detail}",
     project_continue_button: "Продолжить",
     project_status_saved: "Сохранено. Claude читает эти настройки из workspace/project.md.",
     project_status_failed: "Не удалось сохранить настройки: {detail}",
@@ -701,6 +830,7 @@ const TRANSLATIONS = {
     broll_add_source_button: "+ Добавить видео",
     broll_continue_button: "Перейти к звуку",
     broll_source_main: "Основное видео",
+    broll_source_export: "Готовое видео (экспорт)",
     broll_source_downloading: "загрузка… {pct}%",
     broll_source_failed: "ошибка",
     broll_remove_source_title: "Убрать это видео и его клипы",

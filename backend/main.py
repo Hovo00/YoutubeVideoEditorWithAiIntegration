@@ -21,7 +21,8 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import azure_tts, broll, duration_fit, pauses, script_video, youtube_ingest
+from . import azure_tts, broll, duration_fit, pauses, phonemes, script_video, youtube_ingest
+from . import render as render_module
 from .additions import build_script, merge_additions, parse_additions
 from .chunker import TextChunk, chunk_by_outline, chunk_kept_cues, kept_cues
 from .editor import (
@@ -126,6 +127,8 @@ def _outline_cache_dir(source: dict | None = None) -> Path | None:
     if not source.get("video_id") or not source.get("output_language"):
         return None
     key = f"{source['video_language']}_{source['model']}_to_{source['output_language']}"
+    if source.get("rephrase"):
+        key += "_rephrased"  # a rephrased outline is a different outline too
     return LIBRARY_DIR / source["video_id"] / "outlines" / key
 
 
@@ -182,7 +185,9 @@ def _mirror_into_workspace(video_path: Path, vtt_text: str, video_id: str | None
     PROJECT_SETTINGS_PATH.unlink(missing_ok=True)
     SOURCE_PATH.unlink(missing_ok=True)
     shutil.rmtree(CHUNK_AUDIO_DIR, ignore_errors=True)
-    _write_source(video_id=video_id, video_language=language, model=youtube_ingest.DEFAULT_WHISPER_MODEL)
+    _write_source(
+        video_id=video_id, video_language=language, model=youtube_ingest.DEFAULT_WHISPER_MODEL, rephrase=False
+    )
 
 
 # --- YouTube ingestion (download + Whisper transcription) -----------------
@@ -283,6 +288,7 @@ async def ingest_youtube(youtube_url: str = Form(...), language: str = Form(...)
         "language": language,
         "work_type": None,
         "output_language": "",
+        "rephrase": False,
     }
 
     thread = threading.Thread(
@@ -314,6 +320,12 @@ def _is_translating(project: dict) -> bool:
     return bool(output) and output != project.get("language")
 
 
+def _is_rewriting(project: dict) -> bool:
+    """The spoken text is not the transcript's own words (translated or
+    rephrased), so it can only be voiced with TTS from an AI outline."""
+    return _is_translating(project) or bool(project.get("rephrase"))
+
+
 def _write_project_settings(project: dict) -> None:
     video_language = project.get("language") or "unknown"
     if _is_translating(project):
@@ -330,6 +342,12 @@ def _write_project_settings(project: dict) -> None:
             f"Work type: {project['work_type']} — {WORK_TYPES[project['work_type']]}",
             f"Video language: {video_language}",
             output_line,
+            (
+                "Text: REPHRASE — rewrite the spoken text in your own words, following the rules "
+                "in knowledge/ (see \"Rephrasing\" in AI_EDITING_INSTRUCTIONS.md)"
+                if project.get("rephrase")
+                else "Text: as spoken (only fix transcription errors; no rephrasing)"
+            ),
             "",
         ]),
         encoding="utf-8",
@@ -342,13 +360,18 @@ def _public_settings(project: dict) -> dict:
         "output_language": project.get("output_language") or "",
         "video_language": project.get("language", ""),
         "translating": _is_translating(project),
+        "rephrase": bool(project.get("rephrase")),
+        "rewriting": _is_rewriting(project),
         "outline_saved": _has_saved_outline(),
     }
 
 
 @app.post("/api/project/settings")
 async def project_settings(
-    project_id: str = Form(...), work_type: str = Form(...), output_language: str = Form("")
+    project_id: str = Form(...),
+    work_type: str = Form(...),
+    output_language: str = Form(""),
+    rephrase: bool = Form(False),
 ):
     """Step 2: the kind of video to make and the language it's spoken in.
     Written to workspace/project.md so Claude follows it in every mode."""
@@ -363,17 +386,21 @@ async def project_settings(
         output_language = ""
     project["work_type"] = work_type
     project["output_language"] = output_language
+    project["rephrase"] = rephrase
     _write_project_settings(project)
 
     # A new output language needs its own outline: keep the current one
     # under its old language, and bring back one saved for the new language.
     new_language = _output_language(project)
-    previous_language = _read_source().get("output_language")
-    if previous_language and previous_language != new_language:
+    previous = _read_source()
+    previous_language = previous.get("output_language")
+    if previous_language and (
+        previous_language != new_language or bool(previous.get("rephrase")) != rephrase
+    ):
         _save_outline_to_cache()
         OUTLINE_PATH.unlink(missing_ok=True)
         PAUSES_PATH.unlink(missing_ok=True)
-    _write_source(output_language=new_language)
+    _write_source(output_language=new_language, rephrase=rephrase)
     restored = _restore_outline_from_cache()
     return {**_public_settings(project), "outline_restored": restored}
 
@@ -736,7 +763,42 @@ def _sources(project: dict) -> dict[str, dict]:
         "duration": project.get("duration"),
         "has_filmstrip": True,  # made on first request
     }
-    return {broll.MAIN_SOURCE_ID: main, **project.setdefault("sources", {})}
+    sources = {broll.MAIN_SOURCE_ID: main}
+    export = _export_source(project)
+    if export:
+        sources[broll.EXPORT_SOURCE_ID] = export
+    return {**sources, **project.setdefault("sources", {})}
+
+
+def _export_path(project: dict) -> Path | None:
+    """The video the app exported last, if it's still there."""
+    path = project.get("output_path")
+    if not path or not Path(path).exists():
+        return None
+    return Path(path)
+
+
+def _export_source(project: dict) -> dict | None:
+    path = _export_path(project)
+    if path is None:
+        return None
+    cached = project.get("export_info") or {}
+    mtime = path.stat().st_mtime
+    if cached.get("path") != str(path) or cached.get("mtime") != mtime:
+        cached = {"path": str(path), "mtime": mtime, "duration": get_duration(str(path))}
+        project["export_info"] = cached
+    return {
+        "id": broll.EXPORT_SOURCE_ID,
+        "url": None,
+        "title": "Exported video",
+        "status": "ready",
+        "progress": 1.0,
+        "message": "",
+        "error": None,
+        "path": str(path),
+        "duration": cached["duration"],
+        "has_filmstrip": True,
+    }
 
 
 def _public_source(source: dict) -> dict:
@@ -835,11 +897,13 @@ def add_broll_source(project_id: str = Form(...), url: str = Form(...)):
 def remove_broll_source(project_id: str = Form(...), source_id: str = Form(...)):
     """Forgets an extra video, and every clip picked from it."""
     project = _get_project(project_id)
-    if source_id == broll.MAIN_SOURCE_ID:
-        raise HTTPException(400, "The main video can't be removed.")
+    if source_id in (broll.MAIN_SOURCE_ID, broll.EXPORT_SOURCE_ID):
+        raise HTTPException(400, "The main video and the exported video can't be removed.")
     project.setdefault("sources", {}).pop(source_id, None)
     for addition in project.get("additions") or []:
         addition["clips"] = [c for c in addition.get("clips", []) if c.get("source_id") != source_id]
+    for replacement in (project.get("finish") or {}).get("replacements", []):
+        replacement["clips"] = [c for c in replacement["clips"] if c.get("source_id") != source_id]
     return broll_state(project_id)
 
 
@@ -888,6 +952,233 @@ def set_broll_clips(project_id: str = Form(...), part_index: int = Form(...), cl
 
     additions[part_index]["clips"] = clips
     return {"clips": clips}
+
+
+# --- Step 8 (optional): finishing the exported video ------------------------
+#
+# After an export the user can replace the picture of some stretches with
+# clips from any source (main video, extra links, the export itself), put
+# logos over the whole video or over parts of it, and add music under it —
+# then render again. The export itself is never changed: every finishing
+# render starts from it, so the settings can be changed and rendered again.
+#
+# Saved logos live in media/logos/ and are reused across projects, like the
+# music tracks.
+LOGO_DIR = MEDIA_DIR / "logos"
+LOGO_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
+FINISH_MUSIC_DEFAULT_DB = -20.0
+
+
+def _logos() -> list[str]:
+    if not LOGO_DIR.exists():
+        return []
+    return sorted(
+        (p.name for p in LOGO_DIR.iterdir() if p.is_file() and p.suffix.lower() in LOGO_EXTENSIONS),
+        key=str.lower,
+    )
+
+
+def _logo_path(name: str) -> Path:
+    path = LOGO_DIR / Path(name).name
+    if not name or path.name != name or not path.is_file() or path.suffix.lower() not in LOGO_EXTENSIONS:
+        raise HTTPException(404, f"No saved logo named {name!r}.")
+    return path
+
+
+@app.get("/api/logos")
+def list_logos():
+    return {"logos": _logos()}
+
+
+@app.post("/api/logos")
+async def upload_logo(logo: UploadFile = File(...)):
+    """Saves a logo image (kept for later projects). A PNG with a
+    transparent background looks best."""
+    name = Path(logo.filename or "").name.strip()
+    if not name or Path(name).suffix.lower() not in LOGO_EXTENSIONS:
+        raise HTTPException(400, f"Pick an image ({', '.join(LOGO_EXTENSIONS)}).")
+    LOGO_DIR.mkdir(parents=True, exist_ok=True)
+    with open(LOGO_DIR / name, "wb") as f:
+        while data := await logo.read(1024 * 1024):
+            f.write(data)
+    return {**list_logos(), "uploaded": name}
+
+
+@app.get("/api/logos/file/{name}")
+def logo_file(name: str):
+    return FileResponse(_logo_path(name))
+
+
+@app.post("/api/logos/delete")
+def delete_logo(name: str = Form(...)):
+    _logo_path(name).unlink()
+    return list_logos()
+
+
+def _finish_settings(project: dict) -> dict:
+    return project.setdefault("finish", {"replacements": [], "logos": [], "music": None})
+
+
+def _clean_finish_settings(project: dict, raw: dict, duration: float) -> dict:
+    """Checks the settings sent by the page and clamps them to the export."""
+    sources = _sources(project)
+
+    def clamp(value, low, high, default):
+        try:
+            return min(high, max(low, float(value)))
+        except (TypeError, ValueError):
+            return default
+
+    replacements = []
+    for item in raw.get("replacements") or []:
+        start = clamp(item.get("start"), 0.0, duration, 0.0)
+        end = clamp(item.get("end"), 0.0, duration, start)
+        if end - start < 0.1:
+            continue
+        clips = []
+        for clip in item.get("clips") or []:
+            source = sources.get(clip.get("source_id"))
+            if not source or source["status"] != "ready":
+                raise HTTPException(400, "A clip uses a video that isn't available.")
+            clip_start = clamp(clip.get("start"), 0.0, float(source["duration"]), 0.0)
+            clip_end = clamp(clip.get("end"), 0.0, float(source["duration"]), clip_start)
+            if clip_end - clip_start >= 0.1:
+                clips.append({"source_id": source["id"], "start": round(clip_start, 3), "end": round(clip_end, 3)})
+        replacements.append({"start": round(start, 3), "end": round(end, 3), "clips": clips})
+    replacements.sort(key=lambda r: r["start"])
+    for previous, current in zip(replacements, replacements[1:]):
+        if current["start"] < previous["end"] - 0.01:
+            raise HTTPException(
+                400,
+                f"Two replaced parts overlap ({formatted(previous['start'])}–{formatted(previous['end'])} and "
+                f"{formatted(current['start'])}–{formatted(current['end'])}).",
+            )
+
+    logos = []
+    for item in raw.get("logos") or []:
+        name = item.get("name") or ""
+        _logo_path(name)
+        position = item.get("position")
+        if position not in render_module.LOGO_POSITIONS:
+            raise HTTPException(400, f"Unknown logo position: {position}")
+        whole = bool(item.get("whole", True))
+        start = 0.0 if whole else clamp(item.get("start"), 0.0, duration, 0.0)
+        end = None if whole else clamp(item.get("end"), 0.0, duration, duration)
+        if end is not None and end - start < 0.1:
+            raise HTTPException(400, f"The logo {name} has no time to be shown (its end is before its start).")
+        logos.append({
+            "name": name,
+            "position": position,
+            "size": round(clamp(item.get("size"), 2, 60, 12), 1),  # % of the video's width
+            "opacity": round(clamp(item.get("opacity"), 5, 100, 100)),  # %
+            "whole": whole,
+            "start": round(start, 3),
+            "end": None if end is None else round(end, 3),
+        })
+
+    music = None
+    raw_music = raw.get("music")
+    if raw_music and raw_music.get("track"):
+        _music_track_path(raw_music["track"])
+        music = {"track": raw_music["track"], "db": clamp(raw_music.get("db"), -60, 10, FINISH_MUSIC_DEFAULT_DB)}
+
+    return {"replacements": replacements, "logos": logos, "music": music}
+
+
+def formatted(seconds: float) -> str:
+    minutes, secs = divmod(seconds, 60)
+    return f"{int(minutes):02d}:{secs:04.1f}"
+
+
+def _public_finish(project: dict) -> dict:
+    export = _export_source(project)
+    finish = project.get("finish_job") or {}
+    output = finish.get("output_path")
+    return {
+        "export": {"duration": export["duration"], "url": f"/api/download/{Path(export['path']).name}"} if export else None,
+        "sources": [_public_source(s) for s in _sources(project).values()],
+        "settings": _finish_settings(project),
+        "logos": _logos(),
+        "music_tracks": _music_tracks(),
+        "music_default_db": FINISH_MUSIC_DEFAULT_DB,
+        "status": finish.get("status", "idle"),
+        "error": finish.get("error"),
+        "download_url": f"/api/download/{Path(output).name}" if output and finish.get("status") == "done" else None,
+    }
+
+
+@app.get("/api/finish")
+def finish_state(project_id: str):
+    return _public_finish(_get_project(project_id))
+
+
+@app.post("/api/finish/settings")
+def save_finish_settings(project_id: str = Form(...), settings_json: str = Form(...)):
+    """Replaces the finishing settings (replaced parts, logos, music)."""
+    project = _get_project(project_id)
+    export = _export_source(project)
+    if export is None:
+        raise HTTPException(400, "Export the video first.")
+    try:
+        raw = json.loads(settings_json)
+    except json.JSONDecodeError:
+        raise HTTPException(400, "Invalid settings JSON")
+    project["finish"] = _clean_finish_settings(project, raw, export["duration"])
+    return _public_finish(project)
+
+
+def _run_finish(project_id: str, export_path: Path, output_path: Path) -> None:
+    project = PROJECTS[project_id]
+    job = project["finish_job"]
+    settings = _finish_settings(project)
+    sources = _sources(project)
+    try:
+        replacements = [
+            (r["start"], r["end"] - r["start"], broll.clip_inputs(r["clips"], sources))
+            for r in settings["replacements"]
+        ]
+        logos = [
+            {
+                "path": str(_logo_path(logo["name"])),
+                "position": logo["position"],
+                "size": logo["size"] / 100,
+                "opacity": logo["opacity"] / 100,
+                "start": logo["start"],
+                "end": logo["end"],
+            }
+            for logo in settings["logos"]
+        ]
+        music = settings.get("music")
+        # Render next to the result first: the export may be one of the
+        # inputs, and a failed render must not leave half a file behind.
+        partial = output_path.with_name(output_path.stem + ".partial.mp4")
+        render_module.render_finish(
+            str(export_path), str(partial), replacements, logos,
+            music_path=str(_music_track_path(music["track"])) if music else None,
+            music_db=music["db"] if music else FINISH_MUSIC_DEFAULT_DB,
+        )
+        partial.replace(output_path)
+        job.update(status="done", output_path=str(output_path))
+    except Exception as exc:
+        job.update(status="error", error=str(exc))
+
+
+@app.post("/api/finish/render")
+def finish_render(project_id: str = Form(...)):
+    project = _get_project(project_id)
+    export_path = _export_path(project)
+    if export_path is None:
+        raise HTTPException(400, "Export the video first.")
+    settings = _finish_settings(project)
+    if not (any(r["clips"] for r in settings["replacements"]) or settings["logos"] or settings.get("music")):
+        raise HTTPException(400, "Nothing to change yet: replace some footage, add a logo or pick music.")
+    if (project.get("finish_job") or {}).get("status") == "rendering":
+        raise HTTPException(409, "The final video is already rendering.")
+
+    output_path = OUTPUT_DIR / f"{export_path.stem.removesuffix('_edited')}_final.mp4"
+    project["finish_job"] = {"status": "rendering", "error": None, "output_path": None}
+    threading.Thread(target=_run_finish, args=(project_id, export_path, output_path), daemon=True).start()
+    return {"status": "started"}
 
 
 @app.post("/api/transcript-chunks")
@@ -1439,7 +1730,7 @@ def _auto_tts_chunk(run: dict, record: dict, force_rate: float | None = None) ->
         return
 
     text = record["text"]
-    speech = pauses.strip_markers(text)
+    speech = phonemes.plain(pauses.strip_markers(text))
     has_markers = pauses.has_markers(text)
     record.update(pauses=0, pause_source=None)
 
@@ -1677,9 +1968,10 @@ def auto_tts(
         raise HTTPException(400, f"Unknown voice: {voice}")
     if original_audio not in ORIGINAL_AUDIO_MODES:
         raise HTTPException(400, f"Unknown original audio option: {original_audio}")
-    if original_audio == "keep" and _is_translating(project):
+    if original_audio == "keep" and _is_rewriting(project):
         raise HTTPException(
-            400, "The video is being translated, so the original voice can't replace the voice-over."
+            400,
+            "The text is being translated or rephrased, so the original voice can't replace the voice-over.",
         )
 
     try:

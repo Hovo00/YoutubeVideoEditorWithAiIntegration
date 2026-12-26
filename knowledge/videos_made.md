@@ -23,6 +23,8 @@ The files live outside the repo in `/home/hovo/Downloads/<folder>/` (copy them o
 ## MMA (Russian). Long videos (folder = name)
 | Name | Topic |
 |---|---|
+| `Topuria_vs_Luna_UFC_Qatar_v3_azure` (Downloads root) | Ilia Topuria vs Luna, UFC Qatar (Nov 2026) |
+| `Topuria_brothers_Remy_v3` (Downloads root) | What's wrong with the Topuria brothers? Why both lost: ego, footwork, wrestling |
 | `Batman_vs_Pirate` (Downloads root) | Arman Tsarukyan ("Batman") vs Shara Bullet ("Pirate"): who wins in MMA, ~17 min |
 | `Pereira_Pavlovich` | Alex Pereira vs Sergei Pavlovich, UFC 335 breakdown and prediction |
 | `Vartanyan` | Eduard Vartanyan vs Albert Tumenov, ACA 211 breakdown and prediction |
@@ -54,6 +56,7 @@ The files live outside the repo in `/home/hovo/Downloads/<folder>/` (copy them o
 ## Football (English). Long videos
 | Name | Topic |
 |---|---|
+| `ManUtd_crisis_v3` (Downloads root) | Could Manchester United actually get relegated? (Nov 2026) |
 | `ArsCity/Arsenal_vs_ManCity_breakdown` (+ `short/arsenal_city_short`) | Arsenal vs Man City preview, 29 Nov 2026: champions who can't score vs giants who can't defend |
 | `Yamal_hated/Why_Spain_Hates_Lamine_Yamal_v2` | Why does half of Spain hate Lamine Yamal? (~20 min) |
 | `Suarez_vs_Benzema/..._who_was_better_v2` | Luis Suárez vs Karim Benzema: who was actually better? 7 rounds |
